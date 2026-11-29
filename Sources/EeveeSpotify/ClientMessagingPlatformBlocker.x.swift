@@ -74,8 +74,8 @@ class CMPBottomSheetPageHook: ClassHook<UIViewController> {
     }
 }
 
-// The Home banner is rendered by a dedicated banner view. Same pattern as
-// SelfLoadingUpsellBannerViewKill: hide on attach, then detach.
+// The presenter activates constraints immediately after adding the banner.
+// Keep the hidden banner attached until Spotify removes it.
 class CMPBannerViewHook: ClassHook<UIView> {
     typealias Group = CMPBannerViewGroup
     static let targetName =
@@ -83,12 +83,10 @@ class CMPBannerViewHook: ClassHook<UIView> {
 
     func didMoveToSuperview() {
         orig.didMoveToSuperview()
+        guard target.superview != nil else { return }
         target.isHidden = true
         target.isUserInteractionEnabled = false
-        if target.superview != nil {
-            cmpLog("suppressed CMP banner view")
-            target.removeFromSuperview()
-        }
+        cmpLog("suppressed CMP banner view without changing its layout hierarchy")
     }
 }
 

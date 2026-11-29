@@ -115,12 +115,10 @@ class SelfLoadingUpsellBannerViewKill: ClassHook<UIView> {
 
     func didMoveToSuperview() {
         orig.didMoveToSuperview()
+        guard target.superview != nil else { return }
         target.isHidden = true
         target.isUserInteractionEnabled = false
-        if target.superview != nil {
-            upsellServiceLog("suppressed SelfLoadingUpsellBannerUIView")
-            target.removeFromSuperview()
-        }
+        upsellServiceLog("suppressed SelfLoadingUpsellBannerUIView without changing its layout hierarchy")
     }
 }
 
