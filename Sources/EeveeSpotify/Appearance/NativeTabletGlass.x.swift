@@ -10,6 +10,21 @@ struct NativeTabletMiniControllerGroup: HookGroup {}
 struct NativeTabletMiniContainerGroup: HookGroup {}
 struct NativeTabletMiniStackGroup: HookGroup {}
 
+@MainActor
+private enum TabletGlassLayoutQueue {
+    private static let queued = NSHashTable<UIView>.weakObjects()
+
+    static func schedule(_ view: UIView, apply: @escaping @MainActor (UIView) -> Void) {
+        guard !queued.contains(view) else { return }
+        queued.add(view)
+        DispatchQueue.main.async { [weak view] in
+            guard let view else { return }
+            queued.remove(view)
+            apply(view)
+        }
+    }
+}
+
 // Intentionally limited to the two bar hosts. Never hook a cell, image or
 // button base class: scrolling Home must not run any Shrubify glass layout.
 class NativeTabletTabGlassHook: ClassHook<UIView> {
@@ -18,12 +33,12 @@ class NativeTabletTabGlassHook: ClassHook<UIView> {
     func layoutSubviews() {
         orig.layoutSubviews()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layout(.tabs, in: view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view) { NativeTabletGlass.layout(.tabs, in: $0) } }
     }
     func didMoveToWindow() {
         orig.didMoveToWindow()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layout(.tabs, in: view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view) { NativeTabletGlass.layout(.tabs, in: $0) } }
     }
 }
 
@@ -34,7 +49,7 @@ class NativeTabletCompactTabHook: ClassHook<UIView> {
     func layoutSubviews() {
         orig.layoutSubviews()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layoutCompactTabs(in: view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view, apply: NativeTabletGlass.layoutCompactTabs) }
     }
 }
 
@@ -44,12 +59,12 @@ class NativeTabletMiniGlassHook: ClassHook<UIView> {
     func layoutSubviews() {
         orig.layoutSubviews()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layoutMiniWrapper(view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view, apply: NativeTabletGlass.layoutMiniWrapper) }
     }
     func didMoveToWindow() {
         orig.didMoveToWindow()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layoutMiniWrapper(view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view, apply: NativeTabletGlass.layoutMiniWrapper) }
     }
 }
 
@@ -62,7 +77,7 @@ class NativeTabletNavigationHook: ClassHook<UIViewController> {
         let controller = target
         onMainThreadSync {
             guard let root = controller.viewIfLoaded else { return }
-            NativeTabletGlass.layoutNavigation(in: root)
+            TabletGlassLayoutQueue.schedule(root, apply: NativeTabletGlass.layoutNavigation)
         }
     }
 }
@@ -71,19 +86,13 @@ class NativeTabletMiniControllerHook: ClassHook<UIViewController> {
     typealias Group = NativeTabletMiniControllerGroup
     static let targetName = "_TtC18NowPlaying_BarImpl27NowPlayingBarViewController"
 
-    func viewWillLayoutSubviews() {
-        orig.viewWillLayoutSubviews()
-        let controller = target
-        onMainThreadSync {
-            if let view = controller.viewIfLoaded { NativeTabletGlass.layoutMiniControllerView(view) }
-        }
-    }
-
     func viewDidLayoutSubviews() {
         orig.viewDidLayoutSubviews()
         let controller = target
         onMainThreadSync {
-            if let view = controller.viewIfLoaded { NativeTabletGlass.layoutMiniControllerView(view) }
+            if let view = controller.viewIfLoaded {
+                TabletGlassLayoutQueue.schedule(view) { NativeTabletGlass.layoutMiniControllerView($0) }
+            }
         }
     }
 }
@@ -97,7 +106,7 @@ class NativeTabletMiniContainerHook: ClassHook<UIViewController> {
         let controller = target
         onMainThreadSync {
             if let view = controller.viewIfLoaded {
-                NativeTabletGlass.layoutMiniControllerView(view, isContentController: false)
+                TabletGlassLayoutQueue.schedule(view) { NativeTabletGlass.layoutMiniControllerView($0, isContentController: false) }
             }
         }
     }
@@ -110,7 +119,7 @@ class NativeTabletMiniStackHook: ClassHook<UIView> {
     func layoutSubviews() {
         orig.layoutSubviews()
         let view = target
-        onMainThreadSync { NativeTabletGlass.layoutMiniStack(view) }
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view, apply: NativeTabletGlass.layoutMiniStack) }
     }
 }
 

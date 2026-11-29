@@ -43,6 +43,7 @@ enum NativeTabletGlass {
         private let blurs = NSHashTable<UIVisualEffectView>.weakObjects()
         private let hidden = NSHashTable<UIView>.weakObjects()
         private let decorations = NSHashTable<CALayer>.weakObjects()
+        private let scrollEdges = NSHashTable<UIScrollView>.weakObjects()
         private weak var roundedMini: UIView?
         private var restoreMiniCorners: (() -> Void)?
         private weak var miniProgress: UIView?
@@ -94,7 +95,9 @@ enum NativeTabletGlass {
         }
 
         func clearEffect(_ view: UIVisualEffectView, includingGlass: Bool = false) {
-            guard let effect = view.effect,
+            // Changing the effect can rebuild UIKit's internal hierarchy.
+            // A hosting view may still have constraints to the current one.
+            guard view.contentView.subviews.isEmpty, let effect = view.effect,
                   includingGlass || effect is UIBlurEffect else { return }
             if blurs.contains(view) {
                 view.effect = nil
@@ -130,6 +133,16 @@ enum NativeTabletGlass {
                 restoreBacking.append { [weak layer] in layer?.isHidden = previous }
             }
             layer.isHidden = true
+        }
+
+        @available(iOS 26.0, *)
+        func hideBottomEdge(of scroll: UIScrollView) {
+            if !scrollEdges.contains(scroll) {
+                let previous = scroll.bottomEdgeEffect.isHidden
+                scrollEdges.add(scroll)
+                restoreBacking.append { [weak scroll] in scroll?.bottomEdgeEffect.isHidden = previous }
+            }
+            if !scroll.bottomEdgeEffect.isHidden { scroll.bottomEdgeEffect.isHidden = true }
         }
 
         func suppressMiniFill(_ view: UIView) {
@@ -211,6 +224,7 @@ enum NativeTabletGlass {
             colors.removeAllObjects(); opacity.removeAllObjects()
             blurs.removeAllObjects(); hidden.removeAllObjects()
             decorations.removeAllObjects()
+            scrollEdges.removeAllObjects()
         }
         func remove() {
             compactRow?.restore(); compactRow = nil
@@ -476,7 +490,6 @@ enum NativeTabletGlass {
         let external = (state.bar == .tabs ? owner as? UIStackView : nil).map { siblingTabItems(of: $0, host: host) }
         if state.bar == .tabs, let row = owner as? UIStackView, external?.items.isEmpty != false {
             compactIfSupported(row, host: host, state: state)
-            row.layoutIfNeeded()
         } else if let compact = state.compactRow {
             compact.restore()
             state.compactRow = nil
@@ -495,7 +508,16 @@ enum NativeTabletGlass {
             }
             let footprint = items.reduce(CGRect.null) { $0.union($1.convert($1.bounds, to: geometryOwner)) }
             if let margins = state.compactRow?.appliedMargins {
-                content = owner.bounds.insetBy(dx: margins.leading, dy: 0)
+                let compact = owner.bounds.insetBy(dx: margins.leading, dy: 0)
+                let firstPass = items.filter { !$0.isHidden && $0.alpha > 0.5 }.contains {
+                    let item = $0.convert($0.bounds, to: geometryOwner)
+                    return item.width > 1 && !compact.insetBy(dx: -2, dy: -2).contains(item)
+                }
+                if firstPass {
+                    deferTabGeometry(in: host, state: state, canRetry: canRetryGeometry)
+                    return
+                }
+                content = compact
             } else if !extraItems.isEmpty, let measured = visibleTabContent(items, in: geometryOwner) {
                 content = measured
             } else if let centered = NativeGlassGeometry.centeredContent(footprint, in: owner.bounds),
@@ -611,6 +633,7 @@ enum NativeTabletGlass {
             onMainThreadSync {
                 guard let host, let state, host.window != nil, enabled else { return }
                 state.geometryRetry = nil
+                host.setNeedsLayout()
                 update(host, state, canRetryGeometry: false)
             }
         }
@@ -664,7 +687,7 @@ enum NativeTabletGlass {
         if row.directionalLayoutMargins != margins { row.directionalLayoutMargins = margins }
         if !row.isLayoutMarginsRelativeArrangement { row.isLayoutMarginsRelativeArrangement = true }
         geometry.appliedMargins = row.directionalLayoutMargins
-        // The caller lays out only this verified child stack, never its host.
+        // Let UIKit place the row in its next layout pass.
     }
 
     /// Some native rows keep wide layout slots after their icons and labels
@@ -901,6 +924,7 @@ enum NativeTabletGlass {
             // carries tabs. Suppress the backing itself and preserve the wrapper.
             let dockFrame = state.plate.map { $0.convert($0.bounds, to: root) } ?? hostFrame
             removeWideDockEffects(in: root, band: dockFrame, state: state)
+            if #available(iOS 26.0, *) { suppressDockScrollEdge(in: root, dock: dockFrame, state: state) }
             var branch = host
             for _ in 0..<6 {
                 guard let parent = branch.superview else { break }
@@ -929,6 +953,32 @@ enum NativeTabletGlass {
                 }
                 if parent === root { break }
                 branch = parent
+            }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private static func suppressDockScrollEdge(in root: UIView, dock: CGRect, state: State) {
+        guard dock.width > 0, dock.height > 0 else { return }
+        var nodes = [root]
+        var index = 0
+        while index < nodes.count {
+            let view = nodes[index]
+            index += 1
+            guard !view.isHidden, view.alpha > 0.05, view !== state.plate else { continue }
+            let frame = view.convert(view.bounds, to: root)
+            let intersectsDock = frame.intersects(dock)
+            guard intersectsDock, frame.height >= dock.height else { continue }
+            if let scroll = view as? UIScrollView,
+               frame.minX <= dock.minX + 8, frame.maxX >= dock.maxX - 8,
+               frame.height >= 4 * dock.height,
+               frame.maxY >= dock.midY, abs(frame.maxY - dock.maxY) < 130,
+               scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height {
+                state.hideBottomEdge(of: scroll)
+                continue
+            }
+            if !(view is UIControl || view is UIImageView) {
+                nodes.append(contentsOf: view.subviews.prefix(180 - nodes.count))
             }
         }
     }

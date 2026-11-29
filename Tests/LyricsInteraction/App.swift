@@ -143,6 +143,7 @@ final class RootController: UIViewController {
     private let dockBacking = UIVisualEffectView(effect: UIGlassEffect(style: .clear))
     private let dockBackdrop = FixtureBackdropView()
     private let outsideDockGradient = CAGradientLayer()
+    private let feedBehindDock = UIScrollView()
     private var blueBackdrop = false
     private var barHost: UIView { barSurface.contentView }
     private let content = ContentFixture(frame: .zero)
@@ -200,6 +201,10 @@ final class RootController: UIViewController {
             self?.reportMaterial()
         }, for: .touchUpInside); view.addSubview(toggle)
         view.addSubview(content)
+        feedBehindDock.isUserInteractionEnabled = false
+        feedBehindDock.topEdgeEffect.isHidden = false
+        feedBehindDock.bottomEdgeEffect.isHidden = false
+        view.addSubview(feedBehindDock)
         dockBackdrop.backgroundColor = .systemRed
         dockBackdrop.isUserInteractionEnabled = false
         view.addSubview(dockBackdrop)
@@ -264,6 +269,8 @@ final class RootController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         content.frame = CGRect(x: 24, y: 264, width: min(660, view.bounds.width - 48), height: 200)
+        feedBehindDock.frame = CGRect(x: 0, y: 280, width: view.bounds.width, height: max(0, view.bounds.height - 296))
+        feedBehindDock.contentSize = CGSize(width: feedBehindDock.bounds.width, height: feedBehindDock.bounds.height + 360)
         miniHost.frame = view.bounds
         dockWrapper.frame = CGRect(x: 32, y: view.bounds.height - 104, width: min(825, view.bounds.width - 64), height: 84)
         dockBacking.frame = dockWrapper.frame
@@ -280,6 +287,8 @@ final class RootController: UIViewController {
         if didCaptureNativeLayout { layoutBars() }
     }
     private func layoutBars() {
+        NativeTabletGlass.layout(.tabs, in: barSurface, navigationRoot: view)
+        row.layoutIfNeeded()
         NativeTabletGlass.layout(.tabs, in: barSurface, navigationRoot: view)
         NativeTabletGlass.layoutMiniControllerView(miniHost, isContentController: false)
     }
@@ -334,7 +343,8 @@ final class RootController: UIViewController {
             && dockBacking.effect == nil
             && nestedDockBacking.effect == nil
             && outsideDockGradient.isHidden && miniBacking.backgroundColor == .clear
-            && barSurface.effect == nil && barSurface.layer.mask == nil
+            && feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
+            && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
             && (barHost.layer.backgroundColor?.alpha ?? 0) == 0
             && (mini.layer.backgroundColor?.alpha ?? 0) == 0
             && mini.clipsToBounds && mini.layer.cornerRadius == 22 && miniRail.frame.maxY < 53
@@ -342,6 +352,7 @@ final class RootController: UIViewController {
             && dockBacking.effect is UIGlassEffect
             && nestedDockBacking.effect is UIGlassEffect
             && !outsideDockGradient.isHidden && miniBacking.backgroundColor == .systemIndigo
+            && !feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
             && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
             && barHost.backgroundColor == .darkGray && mini.backgroundColor == .darkGray
             && !mini.clipsToBounds && mini.layer.cornerRadius == 0 && miniRail.transform.isIdentity
