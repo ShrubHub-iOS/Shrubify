@@ -2,6 +2,18 @@ import Orion
 import UIKit
 
 struct TabletArtistPageHookGroup: HookGroup {}
+struct TabletAlbumReadabilityGroup: HookGroup {}
+
+class TabletAlbumReadabilityHook: ClassHook<UIView> {
+    typealias Group = TabletAlbumReadabilityGroup
+    static let targetName = "_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView"
+
+    func layoutSubviews() {
+        orig.layoutSubviews()
+        let page = target
+        onMainThreadSync { TabletArtistPage.clearAlbumTopEdge(in: page) }
+    }
+}
 
 class TabletArtistPageHook: ClassHook<UIView> {
     typealias Group = TabletArtistPageHookGroup
@@ -16,6 +28,13 @@ class TabletArtistPageHook: ClassHook<UIView> {
 
 @MainActor
 private enum TabletArtistPage {
+    static func clearAlbumTopEdge(in page: UIView) {
+        guard #available(iOS 26.0, *), page.window != nil, page.bounds.height > 240,
+              let header = eeveeFindView(page, identifier: "CreativeWorkPlatform.Components.UI.CreativeWorkHeader", maxNodes: 140),
+              let feed = eeveeOutermostScroll(from: header), feed.isDescendant(of: page) else { return }
+        if !feed.topEdgeEffect.isHidden { feed.topEdgeEffect.isHidden = true }
+    }
+
     static func update(_ page: UIView) {
         guard page.accessibilityIdentifier == "creator-page", page.window != nil,
               page.bounds.width > 240 else { return }

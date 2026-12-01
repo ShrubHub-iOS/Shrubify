@@ -97,27 +97,44 @@ enum HomeHeaderAppearance {
     @MainActor private static func compactEmptyLeadIn(page: UIView, header: UIView) {
         var nodes = [page]
         var index = 0
-        var feed: UICollectionView?
-        while index < nodes.count, feed == nil {
+        var feeds: [UIScrollView] = []
+        while index < nodes.count {
             let view = nodes[index]
             index += 1
             guard view !== header, !view.isHidden else { continue }
-            if let collection = view as? UICollectionView,
-               collection.bounds.width >= page.bounds.width * 0.85,
-               collection.bounds.height >= page.bounds.height * 0.55 {
-                feed = collection
-            } else {
-                nodes.append(contentsOf: view.subviews.prefix(120 - nodes.count))
+            if let scroll = view as? UIScrollView,
+               scroll.bounds.width >= page.bounds.width * 0.85,
+               scroll.bounds.height >= page.bounds.height * 0.55 {
+                feeds.append(scroll)
+            }
+            if !(view is UIControl || view is UIImageView) {
+                nodes.append(contentsOf: view.subviews.prefix(160 - nodes.count))
             }
         }
-        guard let feed, feed.window != nil, !feed.isTracking, !feed.isDecelerating,
+        for feed in feeds {
+            if #available(iOS 26.0, *), !feed.topEdgeEffect.isHidden {
+                feed.topEdgeEffect.isHidden = true
+            }
+        }
+        guard let shortcut = eeveeFindView(page, identifier: "Shortcut.Card.Home", maxNodes: 540),
+              let feed = feeds.last(where: { shortcut.isDescendant(of: $0) }),
+              feed.window != nil, !feed.isTracking, !feed.isDecelerating,
               objc_getAssociatedObject(feed, &compactedFeedKey) == nil,
-              abs(feed.contentOffset.y + feed.adjustedContentInset.top) < 2 else { return }
-        let headerBottom = header.convert(header.bounds, to: page).maxY
-        let cells = feed.visibleCells.filter { !$0.isHidden && $0.alpha > 0.5 }.sorted { $0.frame.minY < $1.frame.minY }
-        guard let first = cells.first, let shortcut = eeveeFindView(first, identifier: "Shortcut.Card.Home", maxNodes: 120) else { return }
-        let top = shortcut.convert(shortcut.bounds, to: page).minY
-        let gap = top - headerBottom
+              abs(feed.contentOffset.y + feed.adjustedContentInset.top) < 4 else { return }
+        let chip = findView(in: header) {
+            $0.accessibilityIdentifier?.hasPrefix("home-feed-") == true
+                && $0.accessibilityIdentifier?.hasSuffix("-chip") == true
+                && !$0.isHidden && $0.bounds.height > 1
+        }
+        let headerBottom = (chip ?? header).convert((chip ?? header).bounds, to: page).maxY
+        let shortcutFrame = shortcut.convert(shortcut.bounds, to: page)
+        if let collection = feed as? UICollectionView, collection.visibleCells.contains(where: { cell in
+            guard !cell.isHidden, cell.alpha > 0.5 else { return false }
+            let frame = cell.convert(cell.bounds, to: page)
+            return frame.minY >= headerBottom && frame.maxY < shortcutFrame.minY - 4
+                && cell.subviews.contains { !$0.isHidden && $0.alpha > 0.5 && $0.bounds.height > 24 }
+        }) { return }
+        let gap = shortcutFrame.minY - headerBottom
         guard (64...180).contains(gap) else { return }
         // Only trim the empty strip above a verified first shortcut, at the
         // resting top. Leave populated or partially scrolled feeds alone.

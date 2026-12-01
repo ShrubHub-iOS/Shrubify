@@ -423,7 +423,11 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
                     ?? info.title
                 trackDetails.setTrack(id: currentID, title: info.title, artist: info.artist,
                                       album: info.metadata["album_title"], isrc: info.metadata["isrc"] ?? info.metadata["ISRC"],
-                                      artistURI: info.metadata["artist_uri"])
+                                      artistURI: info.metadata["artist_uri"],
+                                      creditedArtists: info.metadata.keys
+                                        .filter { $0 == "artist_name" || $0.hasPrefix("artist_name:") }
+                                        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                                        .compactMap { info.metadata[$0] })
             }
             title.setTitle(info.title, for: .normal)
             artist.setTitle(info.artist, for: .normal)

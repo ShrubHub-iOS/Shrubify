@@ -394,8 +394,9 @@ enum NativeTabletGlass {
         for _ in 0..<5 {
             guard let candidate = node else { break }
             let name = NSStringFromClass(type(of: candidate))
-            if (name == miniWrapperClass || name == "NowPlaying_BarPageImpl.TouchPassthroughView"),
-               (30...110).contains(candidate.bounds.height) {
+            if candidate !== owner, (30...110).contains(candidate.bounds.height),
+               (name == miniWrapperClass || name == "NowPlaying_BarPageImpl.TouchPassthroughView"
+                || matches(candidate, .miniPlayer)) {
                 layout(.miniPlayer, in: candidate, miniOwner: owner)
                 return
             }
@@ -462,14 +463,15 @@ enum NativeTabletGlass {
         let owner: UIView
         if let cached = state.owner, (cached === host || cached.isDescendant(of: host)),
            !cached.isHidden, (state.bar == .miniPlayer || cached.alpha > 0.5),
-           (matches(cached, state.bar) || cached === state.miniOwner) { owner = cached }
+           (matches(cached, state.bar) || cached === state.miniOwner),
+           state.bar != .miniPlayer || state.miniOwner == nil || cached === state.miniOwner { owner = cached }
         else {
             state.remove()
             let controllerView = state.miniOwner.flatMap { candidate in
                 (candidate === host || candidate.isDescendant(of: host)) && !candidate.isHidden
                     && (30...110).contains(candidate.bounds.height) ? candidate : nil
             }
-            guard let found = findOwner(in: host, bar: state.bar) ?? controllerView else { return }
+            guard let found = controllerView ?? findOwner(in: host, bar: state.bar) else { return }
             owner = found
             state.owner = found
         }
@@ -601,13 +603,11 @@ enum NativeTabletGlass {
         let plate = ShrubifyLiquidGlass.makePlate(radius: radius, interactive: false, prefersReadableGlass: true)
         plate.overrideUserInterfaceStyle = .dark
         plate.clipsToBounds = true
-        if state.bar == .tabs {
-            let contrast = UIView(frame: CGRect(origin: .zero, size: converted.size))
-            contrast.backgroundColor = UIColor(white: 0.05, alpha: 0.36)
-            contrast.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            contrast.isUserInteractionEnabled = false
-            plate.contentView.addSubview(contrast)
-        }
+        let contrast = UIView(frame: CGRect(origin: .zero, size: converted.size))
+        contrast.backgroundColor = UIColor(white: 0.05, alpha: state.bar == .tabs ? 0.36 : 0.25)
+        contrast.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contrast.isUserInteractionEnabled = false
+        plate.contentView.addSubview(contrast)
         plate.accessibilityIdentifier = "shrubify.native.glass.material"
         plate.isUserInteractionEnabled = false
         plate.accessibilityElementsHidden = true
@@ -842,8 +842,8 @@ enum NativeTabletGlass {
             // when the tagged content view has already been made transparent.
             var parent = owner.superview
             for _ in 0..<4 {
-                guard let view = parent, (30...120).contains(view.bounds.height),
-                      view.bounds.width <= owner.bounds.width + 24 else { break }
+                guard let view = parent, (30...130).contains(view.bounds.height),
+                      view.bounds.width <= owner.bounds.width + 48 else { break }
                 state.suppressMiniFill(view)
                 state.clearColor(view)
                 state.clearOpacity(view)
@@ -967,15 +967,13 @@ enum NativeTabletGlass {
             index += 1
             guard !view.isHidden, view.alpha > 0.05, view !== state.plate else { continue }
             let frame = view.convert(view.bounds, to: root)
-            let intersectsDock = frame.intersects(dock)
-            guard intersectsDock, frame.height >= dock.height else { continue }
+            let zone = dock.insetBy(dx: -8, dy: -64)
+            guard frame.intersects(zone), frame.height >= dock.height else { continue }
             if let scroll = view as? UIScrollView,
                frame.minX <= dock.minX + 8, frame.maxX >= dock.maxX - 8,
-               frame.height >= 4 * dock.height,
-               frame.maxY >= dock.midY, abs(frame.maxY - dock.maxY) < 130,
-               scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height {
+               frame.height >= 3 * dock.height,
+               abs(frame.maxY - dock.maxY) < 140 {
                 state.hideBottomEdge(of: scroll)
-                continue
             }
             if !(view is UIControl || view is UIImageView) {
                 nodes.append(contentsOf: view.subviews.prefix(180 - nodes.count))
@@ -994,18 +992,18 @@ enum NativeTabletGlass {
 
     private static func removeWideDockEffects(in root: UIView, band: CGRect, state: State) {
         guard band.width > 0 else { return }
+        let zone = band.insetBy(dx: -12, dy: -24)
         var nodes = [root]
         var index = 0
         while index < nodes.count {
             let view = nodes[index]
             index += 1
             guard view !== state.plate, !view.isHidden,
-                  !(view is UIScrollView || view is UIControl || view is UIImageView) else { continue }
+                  !(view is UIControl || view is UIImageView) else { continue }
             let frame = view.convert(view.bounds, to: root)
-            guard frame.intersects(band) else { continue }
-            let coversDock = frame.width > band.width + 24
-                && frame.minX <= band.minX + 8 && frame.maxX >= band.maxX - 8
-                && frame.minY <= band.midY && frame.maxY >= band.midY - 8
+            guard frame.intersects(zone) else { continue }
+            let overlap = frame.intersection(zone)
+            let coversDock = frame.width > band.width + 24 && overlap.width >= band.width * 0.7
             if coversDock, (8...220).contains(frame.height) {
                 let name = NSStringFromClass(type(of: view))
                 if let effect = view as? UIVisualEffectView {
@@ -1021,14 +1019,18 @@ enum NativeTabletGlass {
                 if (name.contains("Gradient") || name.contains("ScrollEdgeEffect")) && !containsNativeContent(view) {
                     state.hide(view)
                 }
+                if type(of: view) == UIView.self, !containsNativeContent(view),
+                   view.subviews.isEmpty, !view.isUserInteractionEnabled {
+                    state.clearColor(view)
+                    state.clearOpacity(view)
+                }
             }
             let managed = view.subviews.map(\.layer)
             let localBand = root.convert(band, to: view)
             for layer in view.layer.sublayers ?? [] where layer is CAGradientLayer && !managed.contains(layer) {
                 let region = layer.frame
-                if region.width > localBand.width + 24, region.minX <= localBand.minX + 8,
-                   region.maxX >= localBand.maxX - 8, region.minY <= localBand.midY,
-                   region.maxY >= localBand.midY - 8, region.height <= 220 {
+                if region.width > localBand.width + 24, region.height <= 220,
+                   region.intersection(localBand.insetBy(dx: -12, dy: -24)).width >= localBand.width * 0.7 {
                     state.hideDecoration(layer)
                 }
             }

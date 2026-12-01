@@ -1,6 +1,6 @@
 > **4.2.5 beta 5:** Refined iPad Now Playing typography and new lrc.red and LyricsPlus providers. The stable install channel continues to serve 4.2.4.
 
-# Shrubify 4.2.5~beta15
+# Shrubify 4.2.5~beta16
 
 **Created and maintained by shrubbery and the ShrubHub team.**
 
@@ -22,7 +22,7 @@ The iPad player adapts the artwork and controls to the pane and keeps Spotify’
 
 ## Install and build
 
-- **Shrubify 4.2.5 beta 15 release notes** [RELEASE-4.2.5~beta15.md](RELEASE-4.2.5~beta15.md)
+- **Shrubify 4.2.5 beta 16 release notes** [RELEASE-4.2.5~beta16.md](RELEASE-4.2.5~beta16.md)
 
 - **Source and full setup:** [SHRUBIFY-SETUP.md](SHRUBIFY-SETUP.md)
 - **Changes in this release:** [CHANGELOG.md](CHANGELOG.md)

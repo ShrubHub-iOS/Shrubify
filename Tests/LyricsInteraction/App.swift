@@ -143,6 +143,7 @@ final class RootController: UIViewController {
     private let dockBacking = UIVisualEffectView(effect: UIGlassEffect(style: .clear))
     private let dockBackdrop = FixtureBackdropView()
     private let outsideDockGradient = CAGradientLayer()
+    private let offsetDockStrip = UIView()
     private let feedBehindDock = UIScrollView()
     private var blueBackdrop = false
     private var barHost: UIView { barSurface.contentView }
@@ -210,6 +211,9 @@ final class RootController: UIViewController {
         view.addSubview(dockBackdrop)
         outsideDockGradient.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.45).cgColor]
         view.layer.addSublayer(outsideDockGradient)
+        offsetDockStrip.backgroundColor = UIColor.black.withAlphaComponent(0.24)
+        offsetDockStrip.isUserInteractionEnabled = false
+        view.addSubview(offsetDockStrip)
         dockBacking.backgroundColor = .darkGray
         dockBacking.isUserInteractionEnabled = false
         view.addSubview(dockBacking)
@@ -276,6 +280,7 @@ final class RootController: UIViewController {
         dockBacking.frame = dockWrapper.frame
         dockBackdrop.frame = dockWrapper.frame.insetBy(dx: -8, dy: -12)
         outsideDockGradient.frame = CGRect(x: 0, y: dockWrapper.frame.midY - 130, width: view.bounds.width, height: 190)
+        offsetDockStrip.frame = CGRect(x: 0, y: dockWrapper.frame.minY - 15, width: dockWrapper.frame.maxX - 20, height: 18)
         barSurface.frame = dockWrapper.bounds
         nestedDockBacking.frame = dockWrapper.bounds
         barSurface.layoutIfNeeded()
@@ -342,7 +347,7 @@ final class RootController: UIViewController {
         let cleared = legacy.alpha == 0 && dockBacking.alpha == 0 && flatBarBacking.alpha == 0
             && dockBacking.effect == nil
             && nestedDockBacking.effect == nil
-            && outsideDockGradient.isHidden && miniBacking.backgroundColor == .clear
+            && outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == .clear && miniBacking.backgroundColor == .clear
             && feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
             && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
             && (barHost.layer.backgroundColor?.alpha ?? 0) == 0
@@ -351,7 +356,8 @@ final class RootController: UIViewController {
         let restored = legacy.alpha == 1 && dockBacking.alpha == 1 && flatBarBacking.alpha == 1
             && dockBacking.effect is UIGlassEffect
             && nestedDockBacking.effect is UIGlassEffect
-            && !outsideDockGradient.isHidden && miniBacking.backgroundColor == .systemIndigo
+            && !outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == UIColor.black.withAlphaComponent(0.24)
+            && miniBacking.backgroundColor == .systemIndigo
             && !feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
             && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
             && barHost.backgroundColor == .darkGray && mini.backgroundColor == .darkGray

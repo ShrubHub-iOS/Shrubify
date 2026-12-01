@@ -4,6 +4,10 @@ import UIKit
 import ObjectiveC.runtime
 
 func activateTabletArtistDetails() {
+    if let cls = NSClassFromString(TabletAlbumReadabilityHook.targetName),
+       class_getInstanceMethod(cls, #selector(UIView.layoutSubviews)) != nil {
+        TabletAlbumReadabilityGroup().activate()
+    }
     if let cls = NSClassFromString(ArtistBiographyCardLayoutHook.targetName),
        class_getInstanceMethod(cls, #selector(UIView.layoutSubviews)) != nil {
         ArtistBioCardHookGroup().activate()

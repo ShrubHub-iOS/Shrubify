@@ -18,7 +18,7 @@ final class PlayerTrackDetailsView: UIView {
     private var biographyURL: URL?
     private var photoID: String?
     private var requestedPhotoID: String?
-    private var reservesPhoto = false
+    private var performers = ""
     private var started = false
     var onContentChange: (() -> Void)?
     var openArtist: (() -> Void)?
@@ -50,6 +50,13 @@ final class PlayerTrackDetailsView: UIView {
         artistCard.addArrangedSubview(artistName)
         artistCard.setCustomSpacing(4, after: artistHeading)
         photoRow.addSubview(photo)
+        photo.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            photo.centerXAnchor.constraint(equalTo: photoRow.centerXAnchor),
+            photo.topAnchor.constraint(equalTo: photoRow.topAnchor),
+            photo.bottomAnchor.constraint(equalTo: photoRow.bottomAnchor),
+            photoWidth
+        ])
         artistCard.addArrangedSubview(photoRow)
         photoRow.isHidden = true
         artistCard.addArrangedSubview(biography)
@@ -102,7 +109,8 @@ final class PlayerTrackDetailsView: UIView {
         label.numberOfLines = 0
     }
 
-    func setTrack(id: String, title: String, artist: String, album: String?, isrc: String?, artistURI: String?) {
+    func setTrack(id: String, title: String, artist: String, album: String?, isrc: String?,
+                  artistURI: String?, creditedArtists: [String]) {
         guard !id.isEmpty, !artist.isEmpty else { return }
         let nextPhotoID = PlayerArtistPhoto.artistID(from: artistURI)
         artistLink.isHidden = nextPhotoID == nil
@@ -111,11 +119,20 @@ final class PlayerTrackDetailsView: UIView {
             photo.image = nil
             photoID = nextPhotoID
             requestedPhotoID = nil
-            reservesPhoto = photoID != nil
-            photoRow.isHidden = !reservesPhoto
+            photoRow.isHidden = true
             onContentChange?()
         }
+        let names = creditedArtists.reduce(into: artist.components(separatedBy: ", ")) { list, raw in
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, !list.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { list.append(name) }
+        }.joined(separator: ", ")
         guard id != self.id else {
+            if names != performers, let row = credits.arrangedSubviews.first as? UIStackView,
+               let label = row.arrangedSubviews.last as? UILabel {
+                performers = names
+                label.text = names
+                onContentChange?()
+            }
             if let name = info?.artist, let native = EntityPageHeaderManager.cachedBioText(for: name), native != biography.text {
                 biography.text = native
                 biography.isHidden = false
@@ -131,7 +148,8 @@ final class PlayerTrackDetailsView: UIView {
         started = false
         isHidden = false
         artistName.text = primary
-        setCredits(rows: [("Performed by", artist)])
+        performers = names
+        setCredits(rows: [("Performed by", names)])
         biography.text = EntityPageHeaderManager.cachedBioText(for: primary)
         biography.isHidden = biography.text == nil
         biographyURL = nil
@@ -152,13 +170,9 @@ final class PlayerTrackDetailsView: UIView {
                 onContentChange?()
             }) { [weak self] image in
                 guard let self, self.photoID == photoID else { return }
-                reservesPhoto = image != nil
-                photoRow.isHidden = !reservesPhoto
                 photo.image = image
-                if image != nil, !UIAccessibility.isReduceMotionEnabled {
-                    photo.alpha = 0
-                    UIView.animate(withDuration: 0.22) { self.photo.alpha = 1 }
-                } else { photo.alpha = 1 }
+                photoRow.isHidden = image == nil
+                setNeedsLayout()
                 onContentChange?()
             }
         }
@@ -238,7 +252,9 @@ final class PlayerTrackDetailsView: UIView {
         biography.preferredMaxLayoutWidth = contentWidth
         let imageSize = photo.image?.size ?? CGSize(width: 1, height: 1)
         let maximumHeight = min(216, contentWidth * 0.62)
-        photoHeight.constant = reservesPhoto ? min(maximumHeight, contentWidth * imageSize.height / max(1, imageSize.width)) : 0
+        let height = photo.image == nil ? 0 : min(maximumHeight, contentWidth * imageSize.height / max(1, imageSize.width))
+        photoHeight.constant = height
+        photoWidth.constant = min(contentWidth, height * imageSize.width / max(1, imageSize.height))
         return ceil(stack.systemLayoutSizeFitting(CGSize(width: width, height: 0),
                                                   withHorizontalFittingPriority: .required,
                                                   verticalFittingPriority: .fittingSizeLevel).height)
@@ -247,11 +263,9 @@ final class PlayerTrackDetailsView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         stack.frame = bounds
-        stack.layoutIfNeeded()
-        guard let image = photo.image, image.size.height > 0 else { return }
-        let width = min(photoRow.bounds.width, photoRow.bounds.height * image.size.width / image.size.height)
-        photo.frame = CGRect(x: (photoRow.bounds.width - width) / 2, y: 0, width: width, height: photoRow.bounds.height)
     }
+
+    private lazy var photoWidth = photo.widthAnchor.constraint(equalToConstant: 0)
 
     private lazy var photoHeight: NSLayoutConstraint = {
         let constraint = photoRow.heightAnchor.constraint(equalToConstant: 0)
