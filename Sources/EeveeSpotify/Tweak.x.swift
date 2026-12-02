@@ -237,7 +237,7 @@ struct EeveeSpotify: Tweak {
 
         // Compatibility mode: disable hooks that commonly drift with Spotify UI changes.
         // Keep base settings and core initialization active so users can turn it off.
-        let stabilityMode = UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode")
+        let stabilityMode = LaunchRecovery.stabilityMode
         if stabilityMode { writeDebugLog("[STABILITY] Optional interface hooks disabled") }
 
         // Local-only premium force; independent of patching, so premium UI survives everything else being off.

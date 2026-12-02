@@ -118,9 +118,8 @@ enum HomeHeaderAppearance {
         }
         guard let shortcut = eeveeFindView(page, identifier: "Shortcut.Card.Home", maxNodes: 540),
               let feed = feeds.last(where: { shortcut.isDescendant(of: $0) }),
-              feed.window != nil, !feed.isTracking, !feed.isDecelerating,
-              objc_getAssociatedObject(feed, &compactedFeedKey) == nil,
-              abs(feed.contentOffset.y + feed.adjustedContentInset.top) < 4 else { return }
+              feed.window != nil, !feed.isTracking, !feed.isDragging, !feed.isDecelerating,
+              objc_getAssociatedObject(feed, &compactedFeedKey) == nil else { return }
         let chip = findView(in: header) {
             $0.accessibilityIdentifier?.hasPrefix("home-feed-") == true
                 && $0.accessibilityIdentifier?.hasSuffix("-chip") == true
@@ -135,15 +134,19 @@ enum HomeHeaderAppearance {
                 && cell.subviews.contains { !$0.isHidden && $0.alpha > 0.5 && $0.bounds.height > 24 }
         }) { return }
         let gap = shortcutFrame.minY - headerBottom
-        guard (64...180).contains(gap) else { return }
-        // Only trim the empty strip above a verified first shortcut, at the
-        // resting top. Leave populated or partially scrolled feeds alone.
-        let trim = gap - 16
+        let offsetFromTop = feed.contentOffset.y + feed.adjustedContentInset.top
+        if gap > 200, offsetFromTop < -180 {
+            feed.contentOffset.y = -feed.adjustedContentInset.top
+            return
+        }
+        // Only trim a real positive inset. Negative insets can leave Spotify
+        // laying out a large blank lead-in when the collection is resized.
+        guard gap >= 64, abs(offsetFromTop) < 4, feed.contentInset.top >= 24 else { return }
+        let trim = min(gap - 16, feed.contentInset.top)
         objc_setAssociatedObject(feed, &compactedFeedKey, NSNumber(value: Double(trim)), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         var inset = feed.contentInset
         inset.top -= trim
         feed.contentInset = inset
-        feed.contentOffset.y = -feed.adjustedContentInset.top
     }
 
     // MARK: - 施加

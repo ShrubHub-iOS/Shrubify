@@ -25,6 +25,27 @@ private enum TabletGlassLayoutQueue {
     }
 }
 
+@MainActor
+enum TabletGlassPlaybackUpdates {
+    private static var lastTrack: String?
+    private static var lastPaused: Bool?
+    private static var retry: DispatchWorkItem?
+
+    static func receive(track: String, paused: Bool?) {
+        guard track != lastTrack || paused != lastPaused else { return }
+        lastTrack = track
+        lastPaused = paused
+        retry?.cancel()
+        NativeTabletGlass.refreshAfterPlaybackChange()
+        // Spotify can replace the collapsed bar just after reporting playback.
+        let work = DispatchWorkItem {
+            onMainThreadSync { NativeTabletGlass.refreshAfterPlaybackChange() }
+        }
+        retry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+}
+
 // Intentionally limited to the two bar hosts. Never hook a cell, image or
 // button base class: scrolling Home must not run any Shrubify glass layout.
 class NativeTabletTabGlassHook: ClassHook<UIView> {

@@ -18,7 +18,7 @@ enum ResponsivePlayer {
     static var tabletEnabled: Bool {
         EvolvedInterfaceAvailability.usesNativeTabletInterface
             && UserDefaults.nowPlayingIOS27
-            && !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode")
+            && !LaunchRecovery.stabilityMode
     }
 
     @discardableResult

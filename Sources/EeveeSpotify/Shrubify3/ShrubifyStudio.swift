@@ -17,12 +17,12 @@ struct ShrubifyStudioView: View {
         List {
             if EvolvedInterfaceAvailability.usesNativeTabletInterface {
                 Section(header: Text("iPad appearance")) {
-                    if !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+                    if !LaunchRecovery.stabilityMode {
                         Toggle("Artwork-led player", isOn: $artworkPlayer)
                             .onChange(of: artworkPlayer) { UserDefaults.nowPlayingIOS27 = $0 }
                     }
                     if #available(iOS 26.0, *) {
-                        if UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+                        if LaunchRecovery.stabilityMode {
                             Text("Stability Mode uses Spotify’s original bottom bars.").font(.footnote)
                         } else {
                             Toggle("Glass on bottom bars", isOn: $nativeGlass)

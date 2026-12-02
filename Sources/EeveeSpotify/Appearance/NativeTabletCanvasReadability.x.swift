@@ -33,7 +33,7 @@ enum NativeTabletCanvasReadability {
 
         guard EvolvedInterfaceAvailability.usesNativeTabletInterface,
               UserDefaults.nowPlayingIOS27,
-              !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode"),
+              !LaunchRecovery.stabilityMode,
               page.window != nil else {
             remove(state)
             state.lastLookup = 0

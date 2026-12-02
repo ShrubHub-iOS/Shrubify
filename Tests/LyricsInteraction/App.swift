@@ -1,6 +1,8 @@
 import UIKit
 import SwiftUI
 
+func eeveeBreadcrumb(_ label: String) {}
+
 // Fixture-only playback inputs. Controls, material, timing and dismissal are
 // compiled directly from production sources, and receive real XCUITest taps.
 struct KaraokePlaybackSnapshot {
@@ -218,13 +220,14 @@ final class RootController: UIViewController {
         dockBacking.isUserInteractionEnabled = false
         view.addSubview(dockBacking)
         view.addSubview(dockWrapper)
+        dockWrapper.layer.shadowOpacity = 0.5
         dockWrapper.addSubview(nestedDockBacking)
         dockWrapper.addSubview(barSurface)
         view.addSubview(miniHost)
         miniBacking.frame = CGRect(x: 568, y: 64, width: 240, height: 56)
         miniBacking.backgroundColor = .systemIndigo
         miniHost.addSubview(miniBacking)
-        mini.frame = miniBacking.bounds; mini.accessibilityIdentifier = "now-playing-bar-content"
+        mini.frame = miniBacking.bounds
         mini.backgroundColor = .darkGray; miniBacking.addSubview(mini)
         miniRail.accessibilityIdentifier = "now-playing-bar-duration"
         miniRail.isUserInteractionEnabled = false
@@ -277,6 +280,7 @@ final class RootController: UIViewController {
         feedBehindDock.contentSize = CGSize(width: feedBehindDock.bounds.width, height: feedBehindDock.bounds.height + 360)
         miniHost.frame = view.bounds
         dockWrapper.frame = CGRect(x: 32, y: view.bounds.height - 104, width: min(825, view.bounds.width - 64), height: 84)
+        dockWrapper.layer.shadowPath = UIBezierPath(roundedRect: dockWrapper.bounds, cornerRadius: 24).cgPath
         dockBacking.frame = dockWrapper.frame
         dockBackdrop.frame = dockWrapper.frame.insetBy(dx: -8, dy: -12)
         outsideDockGradient.frame = CGRect(x: 0, y: dockWrapper.frame.midY - 130, width: view.bounds.width, height: 190)
@@ -295,7 +299,7 @@ final class RootController: UIViewController {
         NativeTabletGlass.layout(.tabs, in: barSurface, navigationRoot: view)
         row.layoutIfNeeded()
         NativeTabletGlass.layout(.tabs, in: barSurface, navigationRoot: view)
-        NativeTabletGlass.layoutMiniControllerView(miniHost, isContentController: false)
+        NativeTabletGlass.refreshAfterPlaybackChange()
     }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -347,6 +351,7 @@ final class RootController: UIViewController {
         let cleared = legacy.alpha == 0 && dockBacking.alpha == 0 && flatBarBacking.alpha == 0
             && dockBacking.effect == nil
             && nestedDockBacking.effect == nil
+            && dockWrapper.layer.shadowOpacity == 0
             && outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == .clear && miniBacking.backgroundColor == .clear
             && feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
             && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
@@ -356,6 +361,7 @@ final class RootController: UIViewController {
         let restored = legacy.alpha == 1 && dockBacking.alpha == 1 && flatBarBacking.alpha == 1
             && dockBacking.effect is UIGlassEffect
             && nestedDockBacking.effect is UIGlassEffect
+            && dockWrapper.layer.shadowOpacity == 0.5
             && !outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == UIColor.black.withAlphaComponent(0.24)
             && miniBacking.backgroundColor == .systemIndigo
             && !feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden

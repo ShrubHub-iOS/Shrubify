@@ -17,7 +17,7 @@ enum ShrubifyGlassChrome {
         guard ShrubifyLiquidGlass.isEnabled, NativeTabletGlass.isOnForCurrentDevice else {
             return ["Bottom bar glass: switched off."]
         }
-        if UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+        if LaunchRecovery.stabilityMode {
             return ["Bottom bar glass: Stability Mode keeps native backings."]
         }
         if UIAccessibility.isReduceTransparencyEnabled {

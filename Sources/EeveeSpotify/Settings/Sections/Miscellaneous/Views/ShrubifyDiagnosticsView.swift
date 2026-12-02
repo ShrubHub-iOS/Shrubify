@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct ShrubifyDiagnosticsView: View {
-    @State private var stabilityMode = UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode")
+    @State private var stabilityMode = UserDefaults.standard.bool(forKey: LaunchRecoveryPolicy.manualKey)
     @State private var showRestartNotice = false
     @State private var panelGesture = UserDefaults.standard.object(forKey: "ShrubifyPanelLongPress3") as? Bool ?? true
 
@@ -13,7 +13,7 @@ struct ShrubifyDiagnosticsView: View {
                     SettingsLabel(title: "Stability Mode", subtitle: "Prefer compatibility over extra effects", icon: "shield.lefthalf.filled", color: .blue)
                 }
                 .onChange(of: stabilityMode) { newValue in
-                    UserDefaults.standard.set(newValue, forKey: "ShrubifyStabilityMode")
+                    UserDefaults.standard.set(newValue, forKey: LaunchRecoveryPolicy.manualKey)
                     showRestartNotice = true
                 }
                 if showRestartNotice {

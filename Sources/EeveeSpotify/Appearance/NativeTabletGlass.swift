@@ -12,6 +12,7 @@ enum NativeTabletGlass {
 
     private static let bars = NSMapTable<UIView, State>.weakToStrongObjects()
     private static let wrapperBackings = NSMapTable<UIView, SharedBacking>.weakToStrongObjects()
+    private static let navigationHosts = NSHashTable<UIView>.weakObjects()
     private static var accessibilityObserver: NSObjectProtocol?
     private static var glassObserver: NSObjectProtocol?
     private static var enabled = false
@@ -30,6 +31,7 @@ enum NativeTabletGlass {
         var selection: UIView?
         weak var glassContainer: UIView?
         weak var navigationRoot: UIView?
+        weak var nativeDock: UIView?
         weak var backingWrapper: UIView?
         var fallback = false
         weak var miniOwner: UIView?
@@ -43,6 +45,7 @@ enum NativeTabletGlass {
         private let blurs = NSHashTable<UIVisualEffectView>.weakObjects()
         private let hidden = NSHashTable<UIView>.weakObjects()
         private let decorations = NSHashTable<CALayer>.weakObjects()
+        private let shadows = NSHashTable<CALayer>.weakObjects()
         private let scrollEdges = NSHashTable<UIScrollView>.weakObjects()
         private weak var roundedMini: UIView?
         private var restoreMiniCorners: (() -> Void)?
@@ -135,6 +138,18 @@ enum NativeTabletGlass {
             layer.isHidden = true
         }
 
+        func clearShadow(_ layer: CALayer) {
+            guard layer.shadowOpacity > 0 else { return }
+            if !shadows.contains(layer) {
+                let opacity = layer.shadowOpacity
+                shadows.add(layer)
+                restoreBacking.append { [weak layer] in
+                    if layer?.shadowOpacity == 0 { layer?.shadowOpacity = opacity }
+                }
+            }
+            layer.shadowOpacity = 0
+        }
+
         @available(iOS 26.0, *)
         func hideBottomEdge(of scroll: UIScrollView) {
             if !scrollEdges.contains(scroll) {
@@ -210,6 +225,7 @@ enum NativeTabletGlass {
             restoreProgress()
             selection = nil
             glassContainer = nil
+            nativeDock = nil
             NativeTabletGlass.releaseWrapper(for: self)
             restoreBacking.reversed().forEach { $0() }; restoreBacking.removeAll()
 #if canImport(EeveeSpotifyC)
@@ -224,6 +240,7 @@ enum NativeTabletGlass {
             colors.removeAllObjects(); opacity.removeAllObjects()
             blurs.removeAllObjects(); hidden.removeAllObjects()
             decorations.removeAllObjects()
+            shadows.removeAllObjects()
             scrollEdges.removeAllObjects()
         }
         func remove() {
@@ -310,7 +327,7 @@ enum NativeTabletGlass {
         // Use the effective preference so older installs keep their choice.
         enabled = ShrubifyLiquidGlass.isEnabled
             && isOnForCurrentDevice
-            && !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode")
+            && !LaunchRecovery.stabilityMode
             && !UIAccessibility.isReduceTransparencyEnabled
         for case let host as UIView in bars.keyEnumerator().allObjects {
             guard let state = bars.object(forKey: host) else { continue }
@@ -328,6 +345,7 @@ enum NativeTabletGlass {
 
     static func layoutNavigation(in root: UIView) {
         guard root.window != nil else { return }
+        navigationHosts.add(root)
         var nodes = [root]
         var index = 0
         var standard: UIView?
@@ -355,6 +373,25 @@ enum NativeTabletGlass {
         if let standard { layout(.tabs, in: standard, navigationRoot: root) }
         else if let compact { layout(.tabs, in: compact, fallback: true, navigationRoot: root) }
         if let mini { layoutMiniControllerView(mini, isContentController: false) }
+        else if let mini = findOwner(in: root, bar: .miniPlayer) {
+            layoutMiniControllerView(mini, isContentController: false)
+        }
+    }
+
+    static func refreshAfterPlaybackChange() {
+        guard enabled else { return }
+        let roots = navigationHosts.allObjects.filter { $0.window != nil }
+        for root in roots {
+            layoutNavigation(in: root)
+        }
+        for case let host as UIView in bars.keyEnumerator().allObjects {
+            guard let state = bars.object(forKey: host), state.bar == .tabs, host.window != nil else { continue }
+            let root = dockBackingRoot(for: host, navigationRoot: state.navigationRoot)
+            guard !roots.contains(where: { $0 === root }) else { continue }
+            if let mini = findOwner(in: root, bar: .miniPlayer) {
+                layoutMiniControllerView(mini, isContentController: false)
+            }
+        }
     }
 
     static func layoutCompactTabs(in host: UIView) {
@@ -557,19 +594,33 @@ enum NativeTabletGlass {
         state.geometryRetry = nil
         // An already snug native glass surface can own the bar. A wide
         // backing must instead be removed when the compact plate is mounted.
-        let targetWidth = frame.width
-        if state.bar == .tabs, owner.subviews.contains(where: {
-            $0 !== state.plate && ($0 as? UIVisualEffectView)?.effect is UIGlassEffect
-                && $0.bounds.width <= targetWidth + 8
-        }) { state.remove(); return }
-        var ancestor: UIView? = owner
-        while let view = ancestor {
-            if state.bar == .tabs, (view as? UIVisualEffectView)?.effect is UIGlassEffect, view.bounds.width <= targetWidth + 8 {
-                state.remove()
+        if state.bar == .tabs {
+            var candidates = owner.subviews
+            var ancestor: UIView? = owner
+            while let view = ancestor {
+                candidates.append(view)
+                if view === host { break }
+                ancestor = view.superview
+            }
+            if let dock = candidates.first(where: {
+                $0 !== state.plate && !$0.isHidden && $0.alpha > 0.5
+                    && ($0 as? UIVisualEffectView)?.effect is UIGlassEffect
+                    && (frame.width - 16...frame.width + 8).contains($0.bounds.width)
+                    && $0.bounds.height >= frame.height - 12
+            }) {
+                if state.nativeDock !== dock {
+                    state.removeMaterial()
+                    state.nativeDock = dock
+                }
+                state.compactRow?.restore()
+                state.compactRow = nil
+                let root = dockBackingRoot(for: host, navigationRoot: state.navigationRoot)
+                let band = dock.convert(dock.bounds, to: root)
+                removeWideDockEffects(in: root, band: band, state: state)
+                suppressDockScrollEdge(in: root, dock: band, state: state)
                 return
             }
-            if view === host { break }
-            ancestor = view.superview
+            if state.nativeDock != nil { state.removeMaterial() }
         }
         // The dock sits above the page and below its wrapper. The mini-player
         // has its own paint stack, so keep material inside the bar under its controls.
@@ -827,8 +878,14 @@ enum NativeTabletGlass {
                 if bar == .tabs || view.accessibilityIdentifier == "SPTNowPlayingBar" { return view }
                 if miniCandidate == nil { miniCandidate = view }
             }
-            if !(view is UIScrollView || view is UIControl || view is UIImageView), nodes.count < 96 {
-                nodes.append(contentsOf: view.subviews.prefix(96 - nodes.count))
+            if bar == .miniPlayer, miniCandidate == nil,
+               view.accessibilityIdentifier == "now-playing-bar-duration", let candidate = view.superview,
+               (30...110).contains(candidate.bounds.height), candidate.bounds.width >= 140 {
+                miniCandidate = candidate
+            }
+            let limit = bar == .miniPlayer ? 220 : 96
+            if !(view is UIScrollView || view is UIControl || view is UIImageView), nodes.count < limit {
+                nodes.append(contentsOf: view.subviews.prefix(limit - nodes.count))
             }
         }
         return miniCandidate
@@ -927,6 +984,12 @@ enum NativeTabletGlass {
             if #available(iOS 26.0, *) { suppressDockScrollEdge(in: root, dock: dockFrame, state: state) }
             var branch = host
             for _ in 0..<6 {
+                // The wide rounded silhouette can be the wrapper's own
+                // shadow. It stays visible even when its fill is clear.
+                if branch.bounds.width > plateWidth + 12, branch.bounds.height <= 155 {
+                    state.clearShadow(branch.layer)
+                    state.clearDecorationLayers(in: branch)
+                }
                 guard let parent = branch.superview else { break }
                 if parent !== root, (1...155).contains(parent.bounds.height), parent !== host.superview {
                     state.clearColor(parent)
@@ -1006,9 +1069,11 @@ enum NativeTabletGlass {
             let coversDock = frame.width > band.width + 24 && overlap.width >= band.width * 0.7
             if coversDock, (8...220).contains(frame.height) {
                 let name = NSStringFromClass(type(of: view))
+                state.clearShadow(view.layer)
                 if let effect = view as? UIVisualEffectView {
                     state.clearEffect(effect, includingGlass: true)
                     state.clearColor(effect.contentView)
+                    if effect.effect != nil, !containsNativeContent(effect) { state.hide(effect) }
                 }
                 if name.contains("TabBar") || name.contains("ScrollEdgeEffect")
                     || view.accessibilityIdentifier == "tabs-background-view-identifier" {
@@ -1027,10 +1092,11 @@ enum NativeTabletGlass {
             }
             let managed = view.subviews.map(\.layer)
             let localBand = root.convert(band, to: view)
-            for layer in view.layer.sublayers ?? [] where layer is CAGradientLayer && !managed.contains(layer) {
+            for layer in view.layer.sublayers ?? [] where !managed.contains(layer) {
                 let region = layer.frame
                 if region.width > localBand.width + 24, region.height <= 220,
-                   region.intersection(localBand.insetBy(dx: -12, dy: -24)).width >= localBand.width * 0.7 {
+                   region.intersection(localBand.insetBy(dx: -12, dy: -24)).width >= localBand.width * 0.7,
+                   layer is CAGradientLayer || layer is CAShapeLayer || layer.cornerRadius > 0 {
                     state.hideDecoration(layer)
                 }
             }

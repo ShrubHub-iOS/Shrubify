@@ -71,10 +71,9 @@ struct EeveeSettingsView: View {
 
     var body: some View {
         List {
-            if UserDefaults.standard.bool(forKey: LaunchRecoveryPolicy.recoveryKey),
-               UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+            if LaunchRecovery.isRecovering {
                 Section {
-                    Text("Recovery mode is active after an incomplete startup. Optional interface changes are paused. Your app data has not been reset.")
+                    Text("Two startups were interrupted. Optional interface changes are paused for this launch and resume the next time you open Shrubify.")
                         .font(.footnote)
                 }
             }

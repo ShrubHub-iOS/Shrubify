@@ -14,7 +14,15 @@ enum KaraokeSeek {
     }
 
     static func observe(_ state: AnyObject) {
-        if let facts = ShrubPlaybackFacts(state) { KaraokePlaybackTracker.shared.processStateChange(state: facts as NSDictionary) }
+        guard let facts = ShrubPlaybackFacts(state) else { return }
+        KaraokePlaybackTracker.shared.processStateChange(state: facts as NSDictionary)
+        if #available(iOS 26.0, *), let track = facts["uri"] as? String {
+            let paused = (facts["paused"] as? NSNumber)?.boolValue
+            DispatchQueue.main.async {
+                guard EvolvedInterfaceAvailability.usesNativeTabletInterface else { return }
+                TabletGlassPlaybackUpdates.receive(track: track, paused: paused)
+            }
+        }
     }
 
     static func refresh() -> KaraokePlaybackSnapshot {

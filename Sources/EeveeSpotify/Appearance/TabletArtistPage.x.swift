@@ -33,6 +33,12 @@ private enum TabletArtistPage {
               let header = eeveeFindView(page, identifier: "CreativeWorkPlatform.Components.UI.CreativeWorkHeader", maxNodes: 140),
               let feed = eeveeOutermostScroll(from: header), feed.isDescendant(of: page) else { return }
         if !feed.topEdgeEffect.isHidden { feed.topEdgeEffect.isHidden = true }
+        // A pane resize can leave the album at a large negative offset.
+        // Correct it only when the header is visibly displaced and idle.
+        guard !feed.isTracking, !feed.isDragging, !feed.isDecelerating,
+              feed.contentOffset.y + feed.adjustedContentInset.top < -180,
+              header.convert(header.bounds, to: page).minY > page.bounds.height * 0.45 else { return }
+        feed.contentOffset.y = -feed.adjustedContentInset.top
     }
 
     static func update(_ page: UIView) {

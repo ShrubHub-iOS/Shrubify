@@ -44,7 +44,7 @@ class LegacyNowPlayingPlatformSwiftServiceImplementationHook: ClassHook<NSObject
         statefulPlayer = orig.provideStatefulPlayer()
         DispatchQueue.main.async {
             KaraokeSeek.player = statefulPlayer as AnyObject?
-            if !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+            if !LaunchRecovery.stabilityMode {
                 KaraokeGestureTrigger.shared.attachIfNeeded()
             }
         }
@@ -62,7 +62,7 @@ class NowPlayingPlatformSwiftServiceImplementationHook: ClassHook<NSObject> {
         statefulPlayer = orig.provideStatefulPlayerWithFeatureIdentifier(identifier)
         DispatchQueue.main.async {
             KaraokeSeek.player = statefulPlayer as AnyObject?
-            if !UserDefaults.standard.bool(forKey: "ShrubifyStabilityMode") {
+            if !LaunchRecovery.stabilityMode {
                 KaraokeGestureTrigger.shared.attachIfNeeded()
             }
         }
