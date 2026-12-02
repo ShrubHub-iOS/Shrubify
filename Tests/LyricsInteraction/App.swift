@@ -383,7 +383,7 @@ final class RootController: UIViewController {
             && dockWrapper.layer.shadowOpacity == 0 && dockExtension.alpha == 0
             && outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == .clear && miniBacking.backgroundColor == .clear
             && feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
-            && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
+            && barSurface.effect == nil && row.superview === barSurface.contentView && barSurface.layer.mask == nil
             && (barHost.layer.backgroundColor?.alpha ?? 0) == 0
             && (mini.layer.backgroundColor?.alpha ?? 0) == 0
             && mini.clipsToBounds && mini.layer.cornerRadius == 22 && (coldMiniPlayer || miniRail.frame.maxY < 53)

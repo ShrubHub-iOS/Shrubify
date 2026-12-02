@@ -98,10 +98,12 @@ enum NativeTabletGlass {
             view.isOpaque = false
         }
 
-        func clearEffect(_ view: UIVisualEffectView, includingGlass: Bool = false) {
-            // Changing the effect can rebuild UIKit's internal hierarchy.
-            // A hosting view may still have constraints to the current one.
-            guard view.contentView.subviews.isEmpty, let effect = view.effect,
+        func clearEffect(_ view: UIVisualEffectView, includingGlass: Bool = false,
+                         tabContent: UIView? = nil) {
+            // A verified tab row can stay in contentView while its host's
+            // material is removed. Leave other populated effect views alone.
+            let hostsTabRow = tabContent?.isDescendant(of: view.contentView) == true
+            guard (view.contentView.subviews.isEmpty || hostsTabRow), let effect = view.effect,
                   includingGlass || effect is UIBlurEffect else { return }
             if blurs.contains(view) {
                 view.effect = nil
@@ -628,7 +630,7 @@ enum NativeTabletGlass {
                 state.compactRow = nil
                 let root = dockBackingRoot(for: host, navigationRoot: state.navigationRoot)
                 let band = dock.convert(dock.bounds, to: root)
-                removeWideDockEffects(in: root, band: band, state: state)
+                removeWideDockEffects(in: root, band: band, tabContent: owner, state: state)
                 suppressDockScrollEdge(in: root, dock: band, state: state)
                 return
             }
@@ -954,7 +956,9 @@ enum NativeTabletGlass {
         var ancestor: UIView? = owner
         while let root = ancestor, root.bounds.height <= 110 {
             if let material = root as? UIVisualEffectView {
-                state.clearEffect(material, includingGlass: state.bar == .miniPlayer || root.bounds.width > (state.plate?.bounds.width ?? 0) + 8)
+                let wide = root.bounds.width > (state.plate?.bounds.width ?? 0) + 8
+                state.clearEffect(material, includingGlass: state.bar == .miniPlayer || wide,
+                                  tabContent: state.bar == .tabs && wide ? owner : nil)
                 state.clearColor(material.contentView)
                 state.clearOpacity(material.contentView)
             }
@@ -1017,7 +1021,7 @@ enum NativeTabletGlass {
             // The outer footer can paint its glass inside a wrapper that also
             // carries tabs. Suppress the backing itself and preserve the wrapper.
             let dockFrame = state.plate.map { $0.convert($0.bounds, to: root) } ?? hostFrame
-            removeWideDockEffects(in: root, band: dockFrame, state: state)
+            removeWideDockEffects(in: root, band: dockFrame, tabContent: owner, state: state)
             if #available(iOS 26.0, *) { suppressDockScrollEdge(in: root, dock: dockFrame, state: state) }
             var branch = host
             for _ in 0..<6 {
@@ -1091,7 +1095,7 @@ enum NativeTabletGlass {
         return root
     }
 
-    private static func removeWideDockEffects(in root: UIView, band: CGRect, state: State) {
+    private static func removeWideDockEffects(in root: UIView, band: CGRect, tabContent: UIView, state: State) {
         guard band.width > 0 else { return }
         let zone = band.insetBy(dx: -16, dy: -44)
         var nodes = [root]
@@ -1099,7 +1103,7 @@ enum NativeTabletGlass {
         while index < nodes.count {
             let view = nodes[index]
             index += 1
-            guard view !== state.plate, !view.isHidden,
+            guard view !== state.plate, view !== state.nativeDock, !view.isHidden,
                   !(view is UIControl || view is UIImageView || view is UIScrollView) else { continue }
             let frame = view.convert(view.bounds, to: root)
             // UIKit footer shells can have zero height and draw outside their bounds.
@@ -1111,7 +1115,7 @@ enum NativeTabletGlass {
                 let isNamedBacking = isTabBacking(view)
                 state.clearShadow(view.layer)
                 if let effect = view as? UIVisualEffectView {
-                    state.clearEffect(effect, includingGlass: true)
+                    state.clearEffect(effect, includingGlass: true, tabContent: tabContent)
                     state.clearColor(effect.contentView)
                     if effect.effect != nil, !containsNativeContent(effect) { state.hide(effect) }
                     else if effect.effect != nil {
@@ -1145,6 +1149,7 @@ enum NativeTabletGlass {
                 if region.width > localBand.width + 24, region.height <= 220,
                    region.intersection(localBand.insetBy(dx: -12, dy: -24)).width >= localBand.width * 0.7,
                    layer is CAGradientLayer || layer is CAShapeLayer || layer.cornerRadius > 0
+                       || NSStringFromClass(type(of: layer)).contains("BackdropLayer")
                        || layer.contents != nil || (layer.backgroundColor?.alpha ?? 0) > 0 {
                     state.hideDecoration(layer)
                 }
