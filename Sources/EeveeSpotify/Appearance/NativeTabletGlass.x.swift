@@ -9,6 +9,10 @@ struct NativeTabletCompactTabGroup: HookGroup {}
 struct NativeTabletMiniControllerGroup: HookGroup {}
 struct NativeTabletMiniContainerGroup: HookGroup {}
 struct NativeTabletMiniStackGroup: HookGroup {}
+struct NativeTabletRegularTabGroup: HookGroup {}
+struct NativeTabletSystemTabContainerGroup: HookGroup {}
+struct NativeTabletCompactPlayerGroup: HookGroup {}
+struct NativeTabletPlayerContentGroup: HookGroup {}
 
 @MainActor
 private enum TabletGlassLayoutQueue {
@@ -22,27 +26,6 @@ private enum TabletGlassLayoutQueue {
             queued.remove(view)
             apply(view)
         }
-    }
-}
-
-@MainActor
-enum TabletGlassPlaybackUpdates {
-    private static var lastTrack: String?
-    private static var lastPaused: Bool?
-    private static var retry: DispatchWorkItem?
-
-    static func receive(track: String, paused: Bool?) {
-        guard track != lastTrack || paused != lastPaused else { return }
-        lastTrack = track
-        lastPaused = paused
-        retry?.cancel()
-        NativeTabletGlass.refreshAfterPlaybackChange()
-        // Spotify can replace the collapsed bar just after reporting playback.
-        let work = DispatchWorkItem {
-            onMainThreadSync { NativeTabletGlass.refreshAfterPlaybackChange() }
-        }
-        retry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 }
 
@@ -74,6 +57,17 @@ class NativeTabletCompactTabHook: ClassHook<UIView> {
     }
 }
 
+class NativeTabletRegularTabHook: ClassHook<UIView> {
+    typealias Group = NativeTabletRegularTabGroup
+    static let targetName = "_TtC23NavigationUI_TabBarImpl17TabBarRegularView"
+
+    func layoutSubviews() {
+        orig.layoutSubviews()
+        let view = target
+        onMainThreadSync { TabletGlassLayoutQueue.schedule(view, apply: NativeTabletGlass.layoutCompactTabs) }
+    }
+}
+
 class NativeTabletMiniGlassHook: ClassHook<UIView> {
     typealias Group = NativeTabletMiniGlassGroup
     static let targetName = "_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView"
@@ -92,6 +86,20 @@ class NativeTabletMiniGlassHook: ClassHook<UIView> {
 class NativeTabletNavigationHook: ClassHook<UIViewController> {
     typealias Group = NativeTabletNavigationGroup
     static let targetName = "_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl"
+
+    func viewDidLayoutSubviews() {
+        orig.viewDidLayoutSubviews()
+        let controller = target
+        onMainThreadSync {
+            guard let root = controller.viewIfLoaded else { return }
+            TabletGlassLayoutQueue.schedule(root, apply: NativeTabletGlass.layoutNavigation)
+        }
+    }
+}
+
+class NativeTabletSystemTabContainerHook: ClassHook<UIViewController> {
+    typealias Group = NativeTabletSystemTabContainerGroup
+    static let targetName = "_TtC23NavigationUI_TabBarImpl21NativeTabBarContainer"
 
     func viewDidLayoutSubviews() {
         orig.viewDidLayoutSubviews()
@@ -133,6 +141,34 @@ class NativeTabletMiniContainerHook: ClassHook<UIViewController> {
     }
 }
 
+class NativeTabletCompactPlayerHook: ClassHook<UIViewController> {
+    typealias Group = NativeTabletCompactPlayerGroup
+    static let targetName = "_TtC22NowPlaying_BarPageImpl31CompactNowPlayingViewController"
+
+    func viewDidLayoutSubviews() {
+        orig.viewDidLayoutSubviews()
+        let controller = target
+        onMainThreadSync {
+            guard let view = controller.viewIfLoaded else { return }
+            NativeTabletGlass.layoutMiniControllerView(view, isContentController: false)
+        }
+    }
+}
+
+class NativeTabletPlayerContentHook: ClassHook<UIViewController> {
+    typealias Group = NativeTabletPlayerContentGroup
+    static let targetName = "_TtC18NowPlaying_BarImpl35ContentViewControllerImplementation"
+
+    func viewDidLayoutSubviews() {
+        orig.viewDidLayoutSubviews()
+        let controller = target
+        onMainThreadSync {
+            guard let view = controller.viewIfLoaded else { return }
+            NativeTabletGlass.layoutMiniControllerView(view)
+        }
+    }
+}
+
 class NativeTabletMiniStackHook: ClassHook<UIView> {
     typealias Group = NativeTabletMiniStackGroup
     static let targetName = "_TtC18NowPlaying_BarImpl21NowPlayingBarTopStack"
@@ -150,6 +186,7 @@ func activateNativeTabletGlass() {
     for (name, activate) in [
         (NativeTabletTabGlassHook.targetName, { NativeTabletTabGlassGroup().activate() }),
         (NativeTabletCompactTabHook.targetName, { NativeTabletCompactTabGroup().activate() }),
+        (NativeTabletRegularTabHook.targetName, { NativeTabletRegularTabGroup().activate() }),
         (NativeTabletMiniStackHook.targetName, { NativeTabletMiniStackGroup().activate() }),
         (NativeTabletMiniGlassHook.targetName, { NativeTabletMiniGlassGroup().activate() })
     ] {
@@ -159,6 +196,9 @@ func activateNativeTabletGlass() {
     }
     for (name, activate) in [
         (NativeTabletNavigationHook.targetName, { NativeTabletNavigationGroup().activate() }),
+        (NativeTabletSystemTabContainerHook.targetName, { NativeTabletSystemTabContainerGroup().activate() }),
+        (NativeTabletCompactPlayerHook.targetName, { NativeTabletCompactPlayerGroup().activate() }),
+        (NativeTabletPlayerContentHook.targetName, { NativeTabletPlayerContentGroup().activate() }),
         (NativeTabletMiniControllerHook.targetName, { NativeTabletMiniControllerGroup().activate() }),
         (NativeTabletMiniContainerHook.targetName, { NativeTabletMiniContainerGroup().activate() })
     ] {

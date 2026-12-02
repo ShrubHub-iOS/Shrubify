@@ -13,6 +13,7 @@ enum NativeTabletGlass {
     private static let bars = NSMapTable<UIView, State>.weakToStrongObjects()
     private static let wrapperBackings = NSMapTable<UIView, SharedBacking>.weakToStrongObjects()
     private static let navigationHosts = NSHashTable<UIView>.weakObjects()
+    private static let miniHosts = NSHashTable<UIView>.weakObjects()
     private static var accessibilityObserver: NSObjectProtocol?
     private static var glassObserver: NSObjectProtocol?
     private static var enabled = false
@@ -160,11 +161,12 @@ enum NativeTabletGlass {
             if !scroll.bottomEdgeEffect.isHidden { scroll.bottomEdgeEffect.isHidden = true }
         }
 
-        func suppressMiniFill(_ view: UIView) {
+        func suppressMiniFill(_ view: UIView, confirmedBar: Bool = false) {
 #if canImport(EeveeSpotifyC)
             // Spotify writes the artwork color after layout as well as within
             // it. Reuse the existing per-layer interceptor on the actual bar.
-            guard let id = view.accessibilityIdentifier, id == "SPTNowPlayingBar" || id == "now-playing-bar-content",
+            let id = view.accessibilityIdentifier
+            guard confirmedBar || id == "SPTNowPlayingBar" || id == "now-playing-bar-content",
                   !attemptedMiniFills.contains(view) else { return }
             attemptedMiniFills.add(view)
             miniFills.removeAll { $0.view == nil }
@@ -340,7 +342,9 @@ enum NativeTabletGlass {
         "NavigationUI_TabBarImpl.TabBarView",
         "_TtC23NavigationUI_TabBarImpl10TabBarView",
         "NavigationUI_TabBarImpl.TabBarCompactView",
-        "_TtC23NavigationUI_TabBarImpl17TabBarCompactView"
+        "_TtC23NavigationUI_TabBarImpl17TabBarCompactView",
+        "NavigationUI_TabBarImpl.TabBarRegularView",
+        "_TtC23NavigationUI_TabBarImpl17TabBarRegularView"
     ]
 
     static func layoutNavigation(in root: UIView) {
@@ -356,11 +360,11 @@ enum NativeTabletGlass {
             index += 1
             guard !view.isHidden else { continue }
             let name = NSStringFromClass(type(of: view))
-            if standard == nil, tabViews.prefix(2).contains(name), (1...110).contains(view.bounds.height),
+            if standard == nil, tabViews.contains(name), !name.contains("TabBarCompactView"), (1...110).contains(view.bounds.height),
                findOwner(in: view, bar: .tabs) != nil {
                 standard = view
             }
-            if tabViews.suffix(2).contains(name), (1...110).contains(view.bounds.height),
+            if tabViews.contains(name), name.contains("TabBarCompactView"), (1...110).contains(view.bounds.height),
                findOwner(in: view, bar: .tabs) != nil { compact = view }
             if mini == nil, matches(view, .miniPlayer) {
                 mini = view
@@ -380,6 +384,9 @@ enum NativeTabletGlass {
 
     static func refreshAfterPlaybackChange() {
         guard enabled else { return }
+        for host in miniHosts.allObjects where host.window != nil {
+            layoutMiniControllerView(host, isContentController: false)
+        }
         let roots = navigationHosts.allObjects.filter { $0.window != nil }
         for root in roots {
             layoutNavigation(in: root)
@@ -411,8 +418,6 @@ enum NativeTabletGlass {
                 state.remove()
                 bars.removeObject(forKey: host)
             }
-        } else if (30...110).contains(view.bounds.height) {
-            layout(.miniPlayer, in: view)
         } else {
             layoutMiniControllerView(view, isContentController: false)
         }
@@ -420,6 +425,7 @@ enum NativeTabletGlass {
 
     static func layoutMiniControllerView(_ view: UIView, isContentController: Bool = true) {
         guard view.window != nil else { layout(.miniPlayer, in: view, fallback: true); return }
+        miniHosts.add(view)
         let owner: UIView
         if let found = findOwner(in: view, bar: .miniPlayer) { owner = found }
         else if isContentController && (30...110).contains(view.bounds.height) { owner = view }
@@ -427,13 +433,16 @@ enum NativeTabletGlass {
         // A content-controller callback and the page wrapper can both fire.
         // The wrapper owns glass only if it is itself bar-sized. The split
         // page can use the same passthrough class for the entire right pane.
-        var node: UIView? = owner
+        var node = owner.superview
         for _ in 0..<5 {
             guard let candidate = node else { break }
+            guard candidate !== view.window else { break }
             let name = NSStringFromClass(type(of: candidate))
-            if candidate !== owner, (30...110).contains(candidate.bounds.height),
-               (name == miniWrapperClass || name == "NowPlaying_BarPageImpl.TouchPassthroughView"
-                || matches(candidate, .miniPlayer)) {
+            if isMiniSized(candidate), candidate.bounds.width <= owner.bounds.width + 48,
+               name == miniWrapperClass || name == "NowPlaying_BarPageImpl.TouchPassthroughView"
+                    || candidate.accessibilityIdentifier == "now-playing-bar-content"
+                    || candidate.accessibilityIdentifier == "now-playing-bar-page"
+                    || candidate.accessibilityIdentifier == "SPTNowPlayingBar" {
                 layout(.miniPlayer, in: candidate, miniOwner: owner)
                 return
             }
@@ -516,8 +525,11 @@ enum NativeTabletGlass {
         // second layout hook must never snapshot the first hook's compact row.
         for case let otherHost as UIView in bars.keyEnumerator().allObjects {
             guard otherHost !== host, let other = bars.object(forKey: otherHost),
-                  other.bar == state.bar, other.owner === owner else { continue }
-            if state.fallback && !other.fallback {
+                  other.bar == state.bar, let otherOwner = other.owner else { continue }
+            let sameBar = other.owner === owner
+                || (state.bar == .miniPlayer && (owner.isDescendant(of: otherOwner) || otherOwner.isDescendant(of: owner)))
+            guard sameBar else { continue }
+            if state.fallback && !other.fallback && other.owner === owner {
                 state.remove()
                 return
             }
@@ -855,7 +867,7 @@ enum NativeTabletGlass {
 
     private static func matches(_ view: UIView, _ bar: Bar) -> Bool {
         if bar == .miniPlayer {
-            guard (30...110).contains(view.bounds.height), view.bounds.width >= 140 else { return false }
+            guard isMiniSized(view) else { return false }
             let name = NSStringFromClass(type(of: view))
             return view.accessibilityIdentifier == "SPTNowPlayingBar"
                 || view.accessibilityIdentifier == "now-playing-bar-content"
@@ -868,6 +880,10 @@ enum NativeTabletGlass {
             || row.arrangedSubviews.filter { NSStringFromClass(type(of: $0)).contains("TabBarItem") }.count >= 2
     }
 
+    private static func isMiniSized(_ view: UIView) -> Bool {
+        (30...110).contains(view.bounds.height) && view.bounds.width >= 140
+    }
+
     private static func findOwner(in host: UIView, bar: Bar) -> UIView? {
         var nodes = [host]; var index = 0
         var miniCandidate: UIView?
@@ -878,10 +894,14 @@ enum NativeTabletGlass {
                 if bar == .tabs || view.accessibilityIdentifier == "SPTNowPlayingBar" { return view }
                 if miniCandidate == nil { miniCandidate = view }
             }
-            if bar == .miniPlayer, miniCandidate == nil,
-               view.accessibilityIdentifier == "now-playing-bar-duration", let candidate = view.superview,
-               (30...110).contains(candidate.bounds.height), candidate.bounds.width >= 140 {
-                miniCandidate = candidate
+            if bar == .miniPlayer, miniCandidate == nil {
+                switch view.accessibilityIdentifier {
+                case "now-playing-bar-duration":
+                    miniCandidate = miniOwner(above: view, within: host, requiresFullWidth: true)
+                case "now-playing-bar-play-button", "now-playing-bar-stop-button":
+                    miniCandidate = miniOwner(above: view, within: host, requiresFullWidth: false)
+                default: break
+                }
             }
             let limit = bar == .miniPlayer ? 220 : 96
             if !(view is UIScrollView || view is UIControl || view is UIImageView), nodes.count < limit {
@@ -891,9 +911,26 @@ enum NativeTabletGlass {
         return miniCandidate
     }
 
+    private static func miniOwner(above marker: UIView, within host: UIView, requiresFullWidth: Bool) -> UIView? {
+        guard (requiresFullWidth ? marker.bounds.height <= 12 : marker.bounds.width <= 100),
+              marker !== host else { return nil }
+        var node = marker.superview
+        for _ in 0..<6 {
+            guard let candidate = node else { break }
+            if isMiniSized(candidate), !(candidate is UIStackView || candidate is UIScrollView || candidate is UIControl) {
+                let markerFrame = marker.convert(marker.bounds, to: candidate)
+                if requiresFullWidth ? markerFrame.width >= candidate.bounds.width * 0.7
+                    : markerFrame.midX > candidate.bounds.midX { return candidate }
+            }
+            if candidate === host { break }
+            node = candidate.superview
+        }
+        return nil
+    }
+
     private static func clearBarBacking(around owner: UIView, within host: UIView, state: State) {
         if state.bar == .miniPlayer {
-            state.suppressMiniFill(owner)
+            state.suppressMiniFill(owner, confirmedBar: true)
             state.containMiniContent(in: owner)
             // Spotify can paint the album color on the outer mini bar even
             // when the tagged content view has already been made transparent.
@@ -901,7 +938,7 @@ enum NativeTabletGlass {
             for _ in 0..<4 {
                 guard let view = parent, (30...130).contains(view.bounds.height),
                       view.bounds.width <= owner.bounds.width + 48 else { break }
-                state.suppressMiniFill(view)
+                state.suppressMiniFill(view, confirmedBar: true)
                 state.clearColor(view)
                 state.clearOpacity(view)
                 state.clearDecorationLayers(in: view)
@@ -942,7 +979,7 @@ enum NativeTabletGlass {
                       rect.height >= owner.bounds.height * 0.67,
                       rect.height <= 110, !(view is UIControl || view is UIImageView || view is UIScrollView)
                 else { continue }
-                state.suppressMiniFill(view)
+                state.suppressMiniFill(view, confirmedBar: true)
                 state.clearColor(view)
                 state.clearOpacity(view)
                 if let effect = view as? UIVisualEffectView { state.clearEffect(effect, includingGlass: true) }
@@ -1038,7 +1075,7 @@ enum NativeTabletGlass {
                abs(frame.maxY - dock.maxY) < 140 {
                 state.hideBottomEdge(of: scroll)
             }
-            if !(view is UIControl || view is UIImageView) {
+            if !(view is UIControl || view is UIImageView || view is UICollectionView || view is UITableView) {
                 nodes.append(contentsOf: view.subviews.prefix(180 - nodes.count))
             }
         }
@@ -1046,7 +1083,8 @@ enum NativeTabletGlass {
 
     private static func dockBackingRoot(for host: UIView, navigationRoot: UIView?) -> UIView {
         var root = navigationRoot ?? host
-        for _ in 0..<3 {
+        // Include sibling footer views owned by the parent controller.
+        for _ in 0..<7 {
             guard let parent = root.superview, parent !== host.window, !(parent is UIScrollView) else { break }
             root = parent
         }
@@ -1055,33 +1093,43 @@ enum NativeTabletGlass {
 
     private static func removeWideDockEffects(in root: UIView, band: CGRect, state: State) {
         guard band.width > 0 else { return }
-        let zone = band.insetBy(dx: -12, dy: -24)
+        let zone = band.insetBy(dx: -16, dy: -44)
         var nodes = [root]
         var index = 0
         while index < nodes.count {
             let view = nodes[index]
             index += 1
             guard view !== state.plate, !view.isHidden,
-                  !(view is UIControl || view is UIImageView) else { continue }
+                  !(view is UIControl || view is UIImageView || view is UIScrollView) else { continue }
             let frame = view.convert(view.bounds, to: root)
-            guard frame.intersects(zone) else { continue }
+            // UIKit footer shells can have zero height and draw outside their bounds.
+            guard frame.intersects(zone) || (!view.clipsToBounds && frame.insetBy(dx: -12, dy: -108).intersects(zone)) else { continue }
             let overlap = frame.intersection(zone)
             let coversDock = frame.width > band.width + 24 && overlap.width >= band.width * 0.7
             if coversDock, (8...220).contains(frame.height) {
                 let name = NSStringFromClass(type(of: view))
+                let isNamedBacking = isTabBacking(view)
                 state.clearShadow(view.layer)
                 if let effect = view as? UIVisualEffectView {
                     state.clearEffect(effect, includingGlass: true)
                     state.clearColor(effect.contentView)
                     if effect.effect != nil, !containsNativeContent(effect) { state.hide(effect) }
+                    else if effect.effect != nil {
+                        for backdrop in effect.subviews where backdrop !== effect.contentView {
+                            let box = backdrop.convert(backdrop.bounds, to: root)
+                            if box.width > band.width + 24, !containsNativeContent(backdrop) {
+                                state.hide(backdrop)
+                            }
+                        }
+                    }
                 }
-                if name.contains("TabBar") || name.contains("ScrollEdgeEffect")
-                    || view.accessibilityIdentifier == "tabs-background-view-identifier" {
+                if name.contains("TabBar") || isNamedBacking {
                     state.clearColor(view)
                     state.clearOpacity(view)
                     state.clearDecorationLayers(in: view)
                 }
-                if (name.contains("Gradient") || name.contains("ScrollEdgeEffect")) && !containsNativeContent(view) {
+                if (isNamedBacking || view.layer.cornerRadius >= 12 && (36...130).contains(frame.height)),
+                   !containsNativeContent(view) {
                     state.hide(view)
                 }
                 if type(of: view) == UIView.self, !containsNativeContent(view),
@@ -1096,11 +1144,12 @@ enum NativeTabletGlass {
                 let region = layer.frame
                 if region.width > localBand.width + 24, region.height <= 220,
                    region.intersection(localBand.insetBy(dx: -12, dy: -24)).width >= localBand.width * 0.7,
-                   layer is CAGradientLayer || layer is CAShapeLayer || layer.cornerRadius > 0 {
+                   layer is CAGradientLayer || layer is CAShapeLayer || layer.cornerRadius > 0
+                       || layer.contents != nil || (layer.backgroundColor?.alpha ?? 0) > 0 {
                     state.hideDecoration(layer)
                 }
             }
-            nodes.append(contentsOf: view.subviews.prefix(150 - nodes.count))
+            nodes.append(contentsOf: view.subviews.reversed().prefix(240 - nodes.count))
         }
     }
 
@@ -1117,10 +1166,7 @@ enum NativeTabletGlass {
 
     private static func clearBackingChildren(of root: UIView, protecting owner: UIView, state: State) {
         for child in root.subviews where child !== state.plate && child !== owner {
-            let name = NSStringFromClass(type(of: child))
-            let namedBackground = name.contains("TabBarGradientView")
-                || name.contains("TabBarBackgroundView")
-                || child.accessibilityIdentifier == "tabs-background-view-identifier"
+            let namedBackground = state.bar == .tabs && isTabBacking(child)
             let occupiesBar = (child is UIVisualEffectView || type(of: child) == UIView.self)
                 && child.bounds.width >= root.bounds.width * 0.8 && child.bounds.height >= root.bounds.height * 0.8
                 && child.frame.intersects(root.bounds)
@@ -1137,11 +1183,19 @@ enum NativeTabletGlass {
         while index < nodes.count, index < 80 {
             let item = nodes[index]
             index += 1
-            if item is UIControl || item is UIImageView || item is UILabel || item.isAccessibilityElement { return true }
+            if item is UIControl || item is UIImageView || item is UILabel || item.isAccessibilityElement
+                || item.gestureRecognizers?.isEmpty == false { return true }
             guard item.subviews.count <= 80 - nodes.count else { return true }
             nodes.append(contentsOf: item.subviews)
         }
         return false
     }
 
+    private static func isTabBacking(_ view: UIView) -> Bool {
+        let name = NSStringFromClass(type(of: view))
+        let id = view.accessibilityIdentifier
+        return name.contains("TabBarGradientView") || name.contains("TabBarBackgroundView")
+            || name.contains("ScrollEdgeEffect") || id == "tabs-background-view-identifier"
+            || id == "TabBarContainer.tabBarBackgroundContainer"
+    }
 }

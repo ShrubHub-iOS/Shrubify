@@ -17,6 +17,7 @@ struct KaraokePlaybackSnapshot {
 @main
 final class InteractionApp: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        if ProcessInfo.processInfo.arguments.contains("cold-mini-player-fixture") { LaunchRecovery.begin() }
         UserDefaults.standard.set(true, forKey: "ShrubifyCustomLyricsGlass")
         if ProcessInfo.processInfo.arguments.contains("saved-glass-on") {
             UserDefaults.standard.set(true, forKey: NativeTabletGlass.preferenceKey)
@@ -144,6 +145,8 @@ final class RootController: UIViewController {
     private let nestedDockBacking = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let dockBacking = UIVisualEffectView(effect: UIGlassEffect(style: .clear))
     private let dockBackdrop = FixtureBackdropView()
+    private let dockShell = UIView()
+    private let dockExtension = UIView()
     private let outsideDockGradient = CAGradientLayer()
     private let offsetDockStrip = UIView()
     private let feedBehindDock = UIScrollView()
@@ -155,6 +158,7 @@ final class RootController: UIViewController {
     private let mini = UIView()
     private let miniRail = UIView(frame: CGRect(x: 6, y: 53, width: 228, height: 2))
     private let miniPlay = UIButton(type: .system)
+    private let coldMiniPlayer = ProcessInfo.processInfo.arguments.contains("cold-mini-player-fixture")
     private let row = UIStackView()
     private let legacy = TabBarGradientView()
     private let flatBarBacking = UIView()
@@ -211,6 +215,11 @@ final class RootController: UIViewController {
         dockBackdrop.backgroundColor = .systemRed
         dockBackdrop.isUserInteractionEnabled = false
         view.addSubview(dockBackdrop)
+        dockShell.isUserInteractionEnabled = false
+        dockExtension.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+        dockExtension.layer.cornerRadius = 20
+        view.addSubview(dockShell)
+        dockShell.addSubview(dockExtension)
         outsideDockGradient.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.45).cgColor]
         view.layer.addSublayer(outsideDockGradient)
         offsetDockStrip.backgroundColor = UIColor.black.withAlphaComponent(0.24)
@@ -227,13 +236,31 @@ final class RootController: UIViewController {
         miniBacking.frame = CGRect(x: 568, y: 64, width: 240, height: 56)
         miniBacking.backgroundColor = .systemIndigo
         miniHost.addSubview(miniBacking)
+        if coldMiniPlayer {
+            miniBacking.isHidden = true
+            let play = UIButton(type: .system)
+            play.frame = CGRect(x: 560, y: 230, width: 250, height: 44)
+            play.setTitle("Start album playback", for: .normal)
+            play.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                TabletGlassPlaybackUpdates.receive(track: "spotify:track:cold-fixture", paused: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    guard let self else { return }
+                    miniBacking.isHidden = false
+                    miniPlay.setTitle("Pause", for: .normal)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.reportMaterial() }
+            }, for: .touchUpInside)
+            view.addSubview(play)
+        }
         mini.frame = miniBacking.bounds
         mini.backgroundColor = .darkGray; miniBacking.addSubview(mini)
         miniRail.accessibilityIdentifier = "now-playing-bar-duration"
         miniRail.isUserInteractionEnabled = false
-        mini.addSubview(miniRail)
-        miniPlay.frame = CGRect(x: 64, y: 0, width: 112, height: 56)
-        miniPlay.accessibilityIdentifier = "mini-play"; miniPlay.setTitle("Play", for: .normal)
+        if !coldMiniPlayer { mini.addSubview(miniRail) }
+        miniPlay.frame = coldMiniPlayer ? CGRect(x: 148, y: 0, width: 80, height: 56) : CGRect(x: 64, y: 0, width: 112, height: 56)
+        miniPlay.accessibilityIdentifier = coldMiniPlayer ? "now-playing-bar-play-button" : "mini-play"
+        miniPlay.setTitle("Play", for: .normal)
         miniPlay.addAction(UIAction { [weak self] _ in
             guard let self, let first = row.arrangedSubviews.first else { return }
             miniPlay.setTitle("Pause", for: .normal)
@@ -283,6 +310,8 @@ final class RootController: UIViewController {
         dockWrapper.layer.shadowPath = UIBezierPath(roundedRect: dockWrapper.bounds, cornerRadius: 24).cgPath
         dockBacking.frame = dockWrapper.frame
         dockBackdrop.frame = dockWrapper.frame.insetBy(dx: -8, dy: -12)
+        dockShell.frame = CGRect(x: dockWrapper.frame.minX, y: dockWrapper.frame.minY - 48, width: dockWrapper.frame.width, height: 0)
+        dockExtension.frame = CGRect(x: 12, y: 54, width: dockShell.bounds.width - 24, height: 70)
         outsideDockGradient.frame = CGRect(x: 0, y: dockWrapper.frame.midY - 130, width: view.bounds.width, height: 190)
         offsetDockStrip.frame = CGRect(x: 0, y: dockWrapper.frame.minY - 15, width: dockWrapper.frame.maxX - 20, height: 18)
         barSurface.frame = dockWrapper.bounds
@@ -351,17 +380,17 @@ final class RootController: UIViewController {
         let cleared = legacy.alpha == 0 && dockBacking.alpha == 0 && flatBarBacking.alpha == 0
             && dockBacking.effect == nil
             && nestedDockBacking.effect == nil
-            && dockWrapper.layer.shadowOpacity == 0
+            && dockWrapper.layer.shadowOpacity == 0 && dockExtension.alpha == 0
             && outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == .clear && miniBacking.backgroundColor == .clear
             && feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden
             && barSurface.effect is UIBlurEffect && barSurface.layer.mask == nil
             && (barHost.layer.backgroundColor?.alpha ?? 0) == 0
             && (mini.layer.backgroundColor?.alpha ?? 0) == 0
-            && mini.clipsToBounds && mini.layer.cornerRadius == 22 && miniRail.frame.maxY < 53
+            && mini.clipsToBounds && mini.layer.cornerRadius == 22 && (coldMiniPlayer || miniRail.frame.maxY < 53)
         let restored = legacy.alpha == 1 && dockBacking.alpha == 1 && flatBarBacking.alpha == 1
             && dockBacking.effect is UIGlassEffect
             && nestedDockBacking.effect is UIGlassEffect
-            && dockWrapper.layer.shadowOpacity == 0.5
+            && dockWrapper.layer.shadowOpacity == 0.5 && dockExtension.alpha == 1
             && !outsideDockGradient.isHidden && offsetDockStrip.backgroundColor == UIColor.black.withAlphaComponent(0.24)
             && miniBacking.backgroundColor == .systemIndigo
             && !feedBehindDock.bottomEdgeEffect.isHidden && !feedBehindDock.topEdgeEffect.isHidden

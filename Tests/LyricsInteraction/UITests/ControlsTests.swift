@@ -3,6 +3,30 @@ import UIKit
 
 final class ControlsTests: XCTestCase {
     @MainActor
+    func testFirstAlbumPlaybackStylesMiniPlayerWithoutOpeningIt() {
+        let app = XCUIApplication()
+        app.launchArguments.append("cold-mini-player-fixture")
+        app.launch()
+        let state = app.staticTexts["material-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 10))
+        XCTAssertTrue(state.label.hasPrefix("1/0 bars"))
+        app.buttons["Start album playback"].tap()
+        let styled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "1/1 bars · 0 wells · intact · cleared"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [styled], timeout: 8), .completed, state.label)
+        XCTAssertEqual(app.buttons["now-playing-bar-play-button"].label, "Pause")
+        for _ in 0..<2 {
+            XCUIDevice.shared.press(.home)
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(state.waitForExistence(timeout: 10))
+            XCTAssertTrue(state.label.hasPrefix("1/0 bars"), state.label)
+        }
+    }
+
+    @MainActor
     func testInlineLyricKeepsItsTapTargetAsTheLineChanges() {
         let app = XCUIApplication()
         app.launchArguments.append("inline-lyric-fixture")

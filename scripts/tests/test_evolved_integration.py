@@ -16,12 +16,16 @@ class EvolvedIntegrationTests(unittest.TestCase):
         # Spotify. Guard against installing a cell/base-class scroll hook again.
         appearance = ROOT / "Sources/EeveeSpotify/Appearance"
         hooks = (appearance / "NativeTabletGlass.x.swift").read_text()
-        self.assertCountEqual(re.findall(r'ClassHook<([^>]+)>', hooks), ["UIView"] * 4 + ["UIViewController"] * 3)
+        self.assertCountEqual(re.findall(r'ClassHook<([^>]+)>', hooks), ["UIView"] * 5 + ["UIViewController"] * 6)
         self.assertCountEqual(re.findall(r'static let targetName = "([^"]+)"', hooks), [
             "NavigationUI_TabBarImpl.TabBarView",
             "_TtC23NavigationUI_TabBarImpl17TabBarCompactView",
+            "_TtC23NavigationUI_TabBarImpl17TabBarRegularView",
+            "_TtC23NavigationUI_TabBarImpl21NativeTabBarContainer",
             "_TtC18NowPlaying_BarImpl27NowPlayingBarViewController",
             "_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController",
+            "_TtC22NowPlaying_BarPageImpl31CompactNowPlayingViewController",
+            "_TtC18NowPlaying_BarImpl35ContentViewControllerImplementation",
             "_TtC18NowPlaying_BarImpl21NowPlayingBarTopStack",
             "_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView",
             "_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl",
