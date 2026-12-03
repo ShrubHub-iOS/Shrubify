@@ -251,13 +251,8 @@ final class ControlsTests: XCTestCase {
             XCTAssertGreaterThan(red - blue, 16,
                                  "Dock covers the changing page \(location): \(red) → \(blue) at \(point)")
             if location != "inside the glass" {
-                let reference = CGPoint(x: point.x, y: tile.midY - 46)
-                let clearRed = try? XCTUnwrap(redMinusBlue(at: reference, bounds: window, snapshot: redFrame))
-                let clearBlue = try? XCTUnwrap(redMinusBlue(at: reference, bounds: window, snapshot: blueFrame))
-                if let clearRed, let clearBlue {
-                    XCTAssertEqual(Double(red), Double(clearRed), accuracy: 8, "Extra glass \(location)")
-                    XCTAssertEqual(Double(blue), Double(clearBlue), accuracy: 8, "Extra glass \(location)")
-                }
+                XCTAssertEqual(Double(red), 255, accuracy: 8, "Extra glass \(location)")
+                XCTAssertEqual(Double(blue), -255, accuracy: 8, "Extra glass \(location)")
             }
         }
         app.buttons["TabBar.Item.fixture-2"].tap()

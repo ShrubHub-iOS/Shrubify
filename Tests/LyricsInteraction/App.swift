@@ -192,7 +192,7 @@ final class RootController: UIViewController {
         backdropButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             blueBackdrop.toggle()
-            dockBackdrop.backgroundColor = blueBackdrop ? .systemBlue : .systemRed
+            dockBackdrop.backgroundColor = blueBackdrop ? .blue : .red
         }, for: .touchUpInside)
         view.addSubview(backdropButton)
         let toggle = UIButton(type: .system); toggle.setTitle("Toggle native glass", for: .normal)
@@ -212,7 +212,7 @@ final class RootController: UIViewController {
         feedBehindDock.topEdgeEffect.isHidden = false
         feedBehindDock.bottomEdgeEffect.isHidden = false
         view.addSubview(feedBehindDock)
-        dockBackdrop.backgroundColor = .systemRed
+        dockBackdrop.backgroundColor = .red
         dockBackdrop.isUserInteractionEnabled = false
         view.addSubview(dockBackdrop)
         dockShell.isUserInteractionEnabled = false
