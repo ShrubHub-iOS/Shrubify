@@ -35,6 +35,8 @@ app_files = [
     'Sources/EeveeSpotify/Appearance/ShrubifyLiquidGlass.swift',
     'Sources/EeveeSpotify/Appearance/GlassCapsule.swift',
     'Sources/EeveeSpotify/Appearance/NativeTabletGlass.swift',
+    'Sources/EeveeSpotify/Appearance/NavigationCapsuleSurface.swift',
+    'Sources/EeveeSpotify/Appearance/NavigationCapsuleLayout.swift',
     'Sources/EeveeSpotify/Appearance/TabletGlassPlaybackUpdates.swift',
     'Sources/EeveeSpotify/Shared/Helpers/LaunchRecovery.swift',
     'Sources/EeveeSpotify/Shared/Models/LaunchRecoveryPolicy.swift',

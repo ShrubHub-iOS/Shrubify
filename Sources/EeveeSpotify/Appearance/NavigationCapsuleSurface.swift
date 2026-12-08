@@ -43,6 +43,10 @@ enum NavigationCapsuleSurface {
         host.layer.cornerRadius = frame.height / 2
         if host.frame != frame { host.frame = frame }
         if systemBar.frame != host.bounds { systemBar.frame = host.bounds }
+        clip(nativeBar, to: frame)
+    }
+
+    static func clip(_ nativeBar: UIView, to frame: CGRect) {
         let clip: Clip
         if let existing = objc_getAssociatedObject(nativeBar, &key) as? Clip { clip = existing }
         else {
@@ -52,7 +56,7 @@ enum NavigationCapsuleSurface {
         if clip.frame != frame || clip.bounds != nativeBar.bounds || nativeBar.layer.mask !== clip.mask {
             clip.frame = frame; clip.bounds = nativeBar.bounds
             clip.mask.frame = nativeBar.bounds
-            clip.mask.path = UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).cgPath
+            clip.mask.path = UIBezierPath(roundedRect: frame.offsetBy(dx: -nativeBar.bounds.minX, dy: -nativeBar.bounds.minY), cornerRadius: frame.height / 2).cgPath
             nativeBar.layer.mask = clip.mask
         }
     }

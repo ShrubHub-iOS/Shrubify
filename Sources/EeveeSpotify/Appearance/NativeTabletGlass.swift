@@ -34,6 +34,16 @@ enum NativeTabletGlass {
         weak var navigationRoot: UIView?
         weak var nativeDock: UIView?
         weak var backingWrapper: UIView?
+        weak var clippedFooter: UIView?
+
+        func clipTabs(_ footer: UIView?, band: CGRect) {
+            if clippedFooter !== footer {
+                if let clippedFooter { NavigationCapsuleSurface.restore(clippedFooter) }
+                clippedFooter = footer
+            }
+            if let footer { NavigationCapsuleSurface.clip(footer, to: band) }
+        }
+
         var fallback = false
         weak var miniOwner: UIView?
         var compactRow: CompactRow?
@@ -220,6 +230,7 @@ enum NativeTabletGlass {
         }
 
         func removeMaterial() {
+            clipTabs(nil, band: .zero)
             geometryRetry?.cancel()
             geometryRetry = nil
             plate?.removeFromSuperview(); plate = nil
@@ -630,6 +641,7 @@ enum NativeTabletGlass {
                 state.compactRow = nil
                 let root = dockBackingRoot(for: host, navigationRoot: state.navigationRoot)
                 let band = dock.convert(dock.bounds, to: root)
+                clipTabFooter(host, root: root, band: band, state: state)
                 removeWideDockEffects(in: root, band: band, tabContent: owner, state: state)
                 suppressDockScrollEdge(in: root, dock: band, state: state)
                 return
@@ -1021,6 +1033,7 @@ enum NativeTabletGlass {
             // The outer footer can paint its glass inside a wrapper that also
             // carries tabs. Suppress the backing itself and preserve the wrapper.
             let dockFrame = state.plate.map { $0.convert($0.bounds, to: root) } ?? hostFrame
+            clipTabFooter(host, root: root, band: dockFrame, state: state)
             removeWideDockEffects(in: root, band: dockFrame, tabContent: owner, state: state)
             if #available(iOS 26.0, *) { suppressDockScrollEdge(in: root, dock: dockFrame, state: state) }
             var branch = host
@@ -1093,6 +1106,24 @@ enum NativeTabletGlass {
             root = parent
         }
         return root
+    }
+
+    private static func clipTabFooter(_ host: UIView, root: UIView, band: CGRect, state: State) {
+        // Ascend only through bar-height wrappers whose other children are decoration.
+        // A shared player, page or extra tab outside the host must stay visible.
+        guard let owner = state.owner as? UIStackView,
+              siblingTabItems(of: owner, host: host).items.isEmpty else {
+            state.clipTabs(nil, band: .zero)
+            return
+        }
+        var footer = host
+        while let parent = footer.superview, parent !== root, !(parent is UIScrollView),
+              (1...130).contains(parent.bounds.height),
+              parent.subviews.allSatisfy({ $0 === footer || $0 === state.plate || !containsNativeContent($0) }) {
+            footer = parent
+        }
+        let local = root.convert(band, to: footer)
+        state.clipTabs(footer.bounds.width > local.width + 8 ? footer : nil, band: local)
     }
 
     private static func removeWideDockEffects(in root: UIView, band: CGRect, tabContent: UIView, state: State) {

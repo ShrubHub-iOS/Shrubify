@@ -1,15 +1,5 @@
 import Foundation
 import Security
-#if canImport(Darwin)
-import Darwin
-#endif
-
-if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--persist-launch-probe" {
-    let preferences = UserDefaults(suiteName: CommandLine.arguments[2])!
-    _ = LaunchRecoveryPolicy.begin(in: preferences)
-    _exit(73) // Deliberately bypass normal process-exit preference cleanup.
-}
-
 
 // UIKit-free stand-ins let the actual cache and settings decoder run on macOS.
 struct KaraokeLyricsDto { let marker: Int }
@@ -169,39 +159,22 @@ check(FullResetHelper.deletionQuery(for: [labelKey: "Spotify", refKey: Data()]) 
 
 let recoverySuite = "Shrubify.RecoveryTests." + UUID().uuidString
 let recoveryDefaults = UserDefaults(suiteName: recoverySuite)!
-recoveryDefaults.set(true, forKey: LaunchRecoveryPolicy.pendingKey)
 recoveryDefaults.set(true, forKey: "ShrubifyRecoveredIncompleteLaunch")
 recoveryDefaults.set(true, forKey: LaunchRecoveryPolicy.manualKey)
-check(!LaunchRecoveryPolicy.begin(in: recoveryDefaults), "Upgrade clears the stale startup probe")
-check(!recoveryDefaults.bool(forKey: LaunchRecoveryPolicy.manualKey), "Upgrade clears legacy automatic Stability Mode")
-check(!LaunchRecoveryPolicy.begin(in: recoveryDefaults), "A single interruption permits a normal startup")
-check(LaunchRecoveryPolicy.begin(in: recoveryDefaults), "Two consecutive interruptions request a recovery session")
-check(!recoveryDefaults.bool(forKey: LaunchRecoveryPolicy.manualKey), "Automatic recovery leaves the manual setting untouched")
-LaunchRecoveryPolicy.complete(in: recoveryDefaults)
-for _ in 0..<3 {
-    check(!LaunchRecoveryPolicy.begin(in: recoveryDefaults), "Clean close and reopen keeps the interface enabled")
-    LaunchRecoveryPolicy.complete(in: recoveryDefaults)
+LaunchRecoveryPolicy.migrate(in: recoveryDefaults)
+check(!recoveryDefaults.bool(forKey: LaunchRecoveryPolicy.manualKey), "Clear legacy automatic recovery")
+for manual in [false, true] {
+    recoveryDefaults.set(manual, forKey: LaunchRecoveryPolicy.manualKey)
+    recoveryDefaults.set(true, forKey: "ShrubifyLaunchProbePending")
+    recoveryDefaults.set(2, forKey: "ShrubifyStartupInterruptions")
+    for _ in 0..<3 {
+        LaunchRecoveryPolicy.migrate(in: recoveryDefaults)
+        check(recoveryDefaults.bool(forKey: LaunchRecoveryPolicy.manualKey) == manual, "Relaunch preserves the user's stability setting")
+        check(recoveryDefaults.object(forKey: "ShrubifyLaunchProbePending") == nil, "Reopening never arms the old probe")
+    }
 }
-recoveryDefaults.set(true, forKey: LaunchRecoveryPolicy.manualKey)
-check(!LaunchRecoveryPolicy.begin(in: recoveryDefaults), "Manual Stability Mode does not count as automatic recovery")
-check(recoveryDefaults.bool(forKey: LaunchRecoveryPolicy.manualKey), "Explicit Stability Mode still persists")
-LaunchRecoveryPolicy.complete(in: recoveryDefaults)
 recoveryDefaults.removePersistentDomain(forName: recoverySuite)
-print("Modern/legacy metadata ABI, exception containment and startup recovery checks passed")
 
-let abruptSuite = "Shrubify.AbruptRecovery." + UUID().uuidString
-let child = Process()
-child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-child.arguments = ["--persist-launch-probe", abruptSuite]
-try child.run()
-child.waitUntilExit()
-check(child.terminationStatus == 73, "Recovery fixture exits without normal shutdown")
-let abruptDefaults = UserDefaults(suiteName: abruptSuite)!
-check(abruptDefaults.bool(forKey: LaunchRecoveryPolicy.pendingKey), "Startup probe survives abrupt process exit")
-check(!LaunchRecoveryPolicy.begin(in: abruptDefaults), "An isolated interrupted process does not trigger recovery")
-LaunchRecoveryPolicy.complete(in: abruptDefaults)
-abruptDefaults.removePersistentDomain(forName: abruptSuite)
-print("Cross-process startup probe persistence passed")
 
 let directFacts = ShrubReadLivePlayback(ShrubTestDirectPlayer())!
 check((directFacts["position"] as? NSNumber)?.doubleValue == 24, "direct StatefulPlayer clock without a state object")

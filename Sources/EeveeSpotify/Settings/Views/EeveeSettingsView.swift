@@ -71,12 +71,6 @@ struct EeveeSettingsView: View {
 
     var body: some View {
         List {
-            if LaunchRecovery.isRecovering {
-                Section {
-                    Text("Two startups were interrupted. Optional interface changes are paused for this launch and resume the next time you open Shrubify.")
-                        .font(.footnote)
-                }
-            }
             ForEach(Self.groups) { group in
                 SettingsGroupSection(group: group) { entry in
                     SettingsNavigator.push(entry.make(), title: entry.key.localized)

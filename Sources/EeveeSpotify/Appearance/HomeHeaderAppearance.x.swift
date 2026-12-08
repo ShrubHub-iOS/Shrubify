@@ -91,7 +91,30 @@ enum HomeHeaderAppearance {
                 }
             } else if queue.count < 160 { queue.append(contentsOf: chip.subviews.prefix(160 - queue.count)) }
         }
-        if page !== header { compactEmptyLeadIn(page: page, header: header) }
+        if page !== header {
+            restoreHomePanePosition(header: header)
+            compactEmptyLeadIn(page: page, header: header)
+        }
+    }
+
+    /// A container scroll view can keep the whole pane pulled down after a resize.
+    /// The feed's first card and filters move together in that case.
+    @MainActor private static func restoreHomePanePosition(header: UIView) {
+        guard let window = header.window else { return }
+        let top = header.convert(header.bounds, to: window).minY - window.safeAreaInsets.top
+        guard top > 120 else { return }
+        var ancestor = header.superview
+        while let view = ancestor, view !== window {
+            defer { ancestor = view.superview }
+            guard let scroll = view as? UIScrollView,
+                  scroll.bounds.height > window.bounds.height * 0.55,
+                  !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating,
+                  scroll.refreshControl?.isRefreshing != true else { continue }
+            let overscroll = -scroll.adjustedContentInset.top - scroll.contentOffset.y
+            guard overscroll > 100, abs(top - overscroll) < 64 else { continue }
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: -scroll.adjustedContentInset.top), animated: false)
+            return
+        }
     }
 
     @MainActor private static func compactEmptyLeadIn(page: UIView, header: UIView) {

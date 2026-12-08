@@ -1,4 +1,4 @@
-# Shrubify 4.2.5~beta19 testing checklist
+# Shrubify 4.2.5~beta20 testing checklist
 
 ## 4.2.5 beta 19 on iPad
 
@@ -181,7 +181,7 @@ On device: compare iPhone portrait/landscape and iPad fullscreen/Split View/Stag
 
 ## 4.1.8 crash and navigation regressions
 
-- `scripts/test_v4_beta.sh`: modern track with a throwing legacy artist getter, legacy-only track, missing/throwing/scalar metadata, incomplete startup recovery and a subprocess exiting without normal cleanup.
+- `scripts/test_v4_beta.sh`: modern track with a throwing legacy artist getter, legacy-only track, missing/throwing/scalar metadata, legacy recovery preference migration and repeated launches with manual Stability Mode both on and off.
 - `scripts/test_pr_integration.sh`: bounded navigation geometry for 320–1280 point containers.
 - `scripts/test_navigation_surface.sh` is a legacy experimental component diagnostic only. It missed nested backing and real scrolling/touch failures and is not a release acceptance test. Tablet recovery skips those custom interface hooks entirely.
 - On the reported iPad: update in place, open with restored playback, play/switch several songs, reopen, inspect the Home bar and repeat with a visible mini-player. Confirm data is preserved and keep the crash report if a different fault occurs.
