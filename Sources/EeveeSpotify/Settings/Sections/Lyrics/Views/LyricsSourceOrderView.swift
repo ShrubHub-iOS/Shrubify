@@ -46,6 +46,7 @@ struct LyricsSourceOrderView: View {
                     order.move(fromOffsets: indices, toOffset: destination)
                     // 每拖一次就落盘：这一页没有"保存"按钮，用户拖完就会退出。
                     LyricsSourceOrder.current = order
+                    invalidateLyricsForSourceChange()
                     writeDebugLog(
                         "[Lyrics] source order changed: "
                             + order.map(\.description).joined(separator: " → ")
@@ -58,6 +59,7 @@ struct LyricsSourceOrderView: View {
             Section {
                 Button("lyrics_source_order_reset".localized) {
                     LyricsSourceOrder.reset()
+                    invalidateLyricsForSourceChange()
                     order = LyricsSourceOrder.current
                     writeDebugLog("[Lyrics] source order reset to the default")
                 }

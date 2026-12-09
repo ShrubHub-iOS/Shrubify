@@ -133,3 +133,7 @@ let catalogQuery = LyricsSearchQuery(title: "Example (feat. Guest)", primaryArti
 let catalogHits = Data(#"{"hits":[null,{"isrc":"other","title":"Example (Live)","artist":"Artist","duration":180},{"isrc":"wrong-length","title":"Example","artist":"Artist","duration":"200"},{"isrc":"studio","title":"Example","artist":"Artist","duration":"180.5"}]}"#.utf8)
 let recordingIDs = try LrcRedMatches.identifiers(in: catalogHits, query: catalogQuery)
 check(recordingIDs == ["studio"], "Ignore malformed hits, preserve recording versions and accept alternate featured credits")
+
+let redLines = LrcRedTimedText.parse("[ti:Fixture]\r\n[00:01.50]<00:01.50>Hello <00:01.84>world<00:02.12>\r\n[00:03.25]Another line")
+check(redLines.count == 2 && redLines.first?.content == "Hello world" && redLines.first?.endOffsetMs == 2120, "lrc.red enhanced LRC preserves text and line end")
+check(redLines.first?.words?.map(\.startMs) == [1500, 1840] && redLines.last?.offsetMs == 3250, "lrc.red preserves both word and plain line timing")

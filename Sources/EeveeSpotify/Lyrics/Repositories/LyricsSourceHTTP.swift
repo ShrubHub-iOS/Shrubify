@@ -27,8 +27,8 @@ enum LyricsSourceHTTP {
         return URLSession(configuration: configuration)
     }()
 
-    static func getData(_ url: URL, tag: String) throws -> Data {
-        guard let data = send(URLRequest(url: url), headers: ["Accept": "application/json"], tag: tag) else {
+    static func getData(_ url: URL, tag: String, userAgent: String = browserUserAgent) throws -> Data {
+        guard let data = send(URLRequest(url: url), headers: ["Accept": "application/json", "User-Agent": userAgent], tag: tag) else {
             try LyricsRequestBudget.check()
             throw LyricsError.unknownError
         }

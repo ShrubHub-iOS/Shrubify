@@ -541,27 +541,12 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
                 }
             }
 
-            // 安全网：任何一个源失败之后，先去问**不需要任何配置**的 LRCLIB，
-            // 再按用户开关问 Genius。
-            //
-            // 为什么 LRCLIB 打头：它不要令牌、不要账号、不要区域设置，而且给的是
-            // **带时间轴**的歌词。一首热门歌不该因为某个源的令牌过期 / 端点改形就
-            // 显示「没有歌词」—— 那正是"歌词检测变差了"的实际来源。
-            //
-            // 三道门，每一道没过都留一行日志（静默 rethrow 会让"开关关着"和
-            // "真的没词"看起来一模一样）：
-            // · 门 1 `allowSafetyNet == false`：Apple Music 官方 TTML 那个总覆盖实验的
-            //   字面语义就是"别的源一个都不问"；
-            // · 门 2 `allowGeniusFallback == false`：调用方显式关掉这条链的兜底
-            //   （「AMLL 优先」的 AMLL 那一跳 —— 用户设的源紧接着就会被问到）；
-            // · 门 3 Genius 自己还要 `options.geniusFallback`，LRCLIB 不受它限制。
             if allowSafetyNet, allowGeniusFallback {
                 if let rescued = try? safetyNet(
                     after: source,
                     searchQuery: searchQuery,
                     options: options,
-                    allowGenius: options.geniusFallback && source != .genius,
-                    allowLrclib: source != .lrclib
+                    allowGenius: options.geniusFallback && source != .genius
                 ) {
                     return rescued
                 }
@@ -575,22 +560,14 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
         }
     }
 
-    /// 主源失败之后的最后一道网。
-    ///
-    /// 两个**免费**源，按顺序：LRCLIB（带时间轴、无令牌）与 Genius（纯文本、
-    /// 受它自己的开关约束）。成功时回传**实际给词的那个源**，署名行据此写。
-    ///
-    /// 刻意直接调仓库、不走 `requestSingleSource` —— 否则兜底失败时会再进一次
-    /// 兜底，成了递归。
+    /// Consult the public timed sources in the configured order before plain lyrics.
     private func safetyNet(
         after source: LyricsSource,
         searchQuery: LyricsSearchQuery,
         options: LyricsOptions,
-        allowGenius: Bool,
-        allowLrclib: Bool
+        allowGenius: Bool
     ) throws -> SourceLyricsResult? {
-        var chain: [LyricsSource] = []
-        if allowLrclib { chain.append(.lrclib) }
+        var chain = LyricsSourceOrder.current.filter { $0 != source && ($0 == .lrcRed || $0 == .lrclib) }
         if allowGenius, source != .genius { chain.append(.genius) }
         guard !chain.isEmpty else {
             writeDebugLog("[Lyrics] \(source.description) failed — no safety-net source left")
@@ -605,8 +582,10 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
             // 必须写**最后被问的那个源**。
             lastRequestedLyricsSourceDescription = fallback.description
             do {
-                let dto = try lyricsRepository(for: fallback)
-                    .getLyrics(searchQuery, options: options)
+                try LyricsRequestBudget.check()
+                let dto = try LyricsRequestBudget.withLimit(seconds: LyricsAutoSelect.timeout(for: fallback)) {
+                    try lyricsRepository(for: fallback).getLyrics(searchQuery, options: options)
+                }
                 guard dto.isInstrumental || !dto.lines.isEmpty else {
                     writeDebugLog(
                         "[Lyrics] safety net: \(fallback.description) returned no line"
