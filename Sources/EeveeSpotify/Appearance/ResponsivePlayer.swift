@@ -204,12 +204,15 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
         backdrop.addSubview(shade)
         addSubview(backdrop)
         addSubview(scroll)
+        scroll.indicatorStyle = .white
+        scroll.showsHorizontalScrollIndicator = false
         scroll.alwaysBounceVertical = false
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.addSubview(artwork)
         artwork.backgroundColor = UIColor.white.withAlphaComponent(0.08)
         artwork.contentMode = .scaleAspectFit
         artwork.clipsToBounds = true
+        artwork.layer.cornerCurve = .continuous
         artwork.layer.cornerRadius = 14
         artwork.accessibilityLabel = "Album artwork"
         artwork.isAccessibilityElement = !tablet
@@ -838,7 +841,7 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
             lyricsButton.accessibilityValue = showingLyrics ? "Shown" : "Hidden"
             lyrics.isHidden = !showingLyrics
             updateLyrics(); updateClock(); setNeedsLayout()
-            UIAccessibility.post(notification: .layoutChanged, argument: showingLyrics ? notice : lyricsButton)
+            UIAccessibility.post(notification: .layoutChanged, argument: showingLyrics && !notice.isHidden ? notice : lyricsButton)
         } else {
             // Keep the native full lyrics presentation on older supported OSes.
             guard let page, let target = NowPlayingIOS27.lyricsEntryTarget(in: page) else { return }
@@ -1036,7 +1039,11 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
         pane.frame = CGRect(x: close.frame.maxX + 2, y: headerY, width: 48, height: 48)
         headerGlass?.frame = close.frame.union(pane.frame).insetBy(dx: -2, dy: 2)
         menu.frame = CGRect(x: bounds.width - 60, y: headerY, width: 48, height: 48)
-        headerTitle.frame = CGRect(x: 112, y: headerY, width: max(0, bounds.width - 224), height: 48)
+        let leading = pane.frame.maxX + 8
+        let trailing = menu.frame.minX - 8
+        let labelWidth = min(ceil(headerTitle.intrinsicContentSize.width), max(0, trailing - leading))
+        let labelX = max(leading, min(bounds.midX - labelWidth / 2, trailing - labelWidth))
+        headerTitle.frame = CGRect(x: labelX, y: headerY, width: labelWidth, height: 48)
 
         artwork.frame = layout.artwork
         artworkButton.frame = layout.artwork

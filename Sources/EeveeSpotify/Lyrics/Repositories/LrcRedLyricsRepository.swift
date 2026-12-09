@@ -1,17 +1,6 @@
 import Foundation
 
 struct LrcRedLyricsRepository: LyricsRepository {
-    private struct MatchResponse: Decodable {
-        let hits: [Match]
-    }
-
-    private struct Match: Decodable {
-        let isrc: String
-        let title: String
-        let artist: String
-        let duration: Double?
-    }
-
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
         var tried = Set<String>()
         func lookup(_ isrc: String) throws -> LyricsDto? {
@@ -21,31 +10,32 @@ struct LrcRedLyricsRepository: LyricsRepository {
             return try getLyrics(isrc: key)
         }
         if let isrc = query.isrc, let result = try lookup(isrc) { return result }
-        guard !query.title.isEmpty, !query.primaryArtist.isEmpty else { throw LyricsError.noSuchSong }
-        var url = URLComponents()
-        url.scheme = "https"
-        url.host = "lrc.red"
-        url.path = "/match.json"
-        url.queryItems = [
-            URLQueryItem(name: "track", value: query.title), URLQueryItem(name: "artist", value: query.primaryArtist)
-        ]
-        if let album = query.albumTitle { url.queryItems?.append(URLQueryItem(name: "album", value: album)) }
-        if let duration = query.durationMs, duration > 0 {
-            url.queryItems?.append(URLQueryItem(name: "duration", value: String(Double(duration) / 1000)))
-        }
-        guard let request = url.url else { throw LyricsError.invalidSource }
-        let response = try JSONDecoder().decode(MatchResponse.self, from: LyricsSourceHTTP.getData(request, tag: "lrc.red"))
-        let matches = response.hits.filter { candidate in
-            let durationMs = candidate.duration.flatMap { value in
-                value.isFinite && (0...86_400).contains(value) ? Int((value * 1000).rounded()) : nil
+        let titles = [query.title] + query.titleVariants
+        guard let artist = query.allArtistNames.first else { throw LyricsError.noSuchSong }
+        var searched = Set<String>()
+        for title in titles {
+            let key = LyricsMatch.key(title)
+            guard !key.isEmpty, searched.insert(key).inserted else { continue }
+            try LyricsRequestBudget.check()
+            var components = URLComponents()
+            components.scheme = "https"
+            components.host = "lrc.red"
+            for path in ["/search.json", "/match.json"] {
+                try LyricsRequestBudget.check()
+                components.path = path
+                components.queryItems = path == "/search.json"
+                    ? [URLQueryItem(name: "q", value: title + " " + artist)]
+                    : [URLQueryItem(name: "track", value: title), URLQueryItem(name: "artist", value: artist)]
+                components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+                guard let url = components.url,
+                      let data = try? LyricsSourceHTTP.getData(url, tag: "lrc.red"),
+                      let ids = try? LrcRedMatches.identifiers(in: data, query: query) else { continue }
+                for id in ids {
+                    if let result = try lookup(id) { return result }
+                }
             }
-            return LyricsMatch.titlesMatch(candidate.title, anyOf: [query.title] + query.titleVariants)
-                && query.allArtistNames.contains { LyricsMatch.sameArtist(candidate.artist, $0) }
-                && LyricsMatch.lengthMatches(durationMs, query.durationMs, slackMs: 4500)
         }
-        for match in matches {
-            if let result = try lookup(match.isrc) { return result }
-        }
+        try LyricsRequestBudget.check()
         throw LyricsError.noSuchSong
     }
 

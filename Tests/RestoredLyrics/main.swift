@@ -127,3 +127,9 @@ let compactDock = CGRect(x: 192, y: 4, width: 441, height: 72)
 let compactGlass = NativeGlassGeometry.frame(bounds: wideDockBounds, content: compactDock, miniPlayer: false, tabCount: 5)
 check(compactGlass != nil && compactGlass!.width < 460 && wideDockBounds.contains(compactGlass!),
       "After native tab margins settle, one compact capsule must include all five tabs")
+
+
+let catalogQuery = LyricsSearchQuery(title: "Example (feat. Guest)", primaryArtist: "Artist", spotifyTrackId: "fixture", durationMs: 180000)
+let catalogHits = Data(#"{"hits":[null,{"isrc":"other","title":"Example (Live)","artist":"Artist","duration":180},{"isrc":"wrong-length","title":"Example","artist":"Artist","duration":"200"},{"isrc":"studio","title":"Example","artist":"Artist","duration":"180.5"}]}"#.utf8)
+let recordingIDs = try LrcRedMatches.identifiers(in: catalogHits, query: catalogQuery)
+check(recordingIDs == ["studio"], "Ignore malformed hits, preserve recording versions and accept alternate featured credits")

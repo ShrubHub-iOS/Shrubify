@@ -40,6 +40,7 @@ struct LyricsSourceOrderView: View {
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 .onMove { indices, destination in
                     order.move(fromOffsets: indices, toOffset: destination)

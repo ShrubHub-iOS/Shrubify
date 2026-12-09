@@ -62,6 +62,7 @@ final class PlayerTrackDetailsView: UIView {
         artistCard.addArrangedSubview(biography)
         configure(biography, style: .body)
         biographySource.titleLabel?.font = .preferredFont(forTextStyle: .caption1)
+        biographySource.titleLabel?.adjustsFontForContentSizeCategory = true
         biographySource.tintColor = UIColor.white.withAlphaComponent(0.82)
         biographySource.contentHorizontalAlignment = .leading
         biographySource.addAction(UIAction { [weak self] _ in
@@ -206,8 +207,7 @@ final class PlayerTrackDetailsView: UIView {
 
     private func showCredits(_ result: ArtistBioSource.SongCredits?, source: String) {
         if let loading = credits.arrangedSubviews.last as? UILabel { loading.removeFromSuperview() }
-        guard let result else {
-            addCreditNote("Additional credits unavailable.")
+        guard let result, !(result.writers.isEmpty && result.producers.isEmpty && result.featured.isEmpty) else {
             onContentChange?()
             return
         }

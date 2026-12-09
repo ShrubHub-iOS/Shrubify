@@ -11,6 +11,7 @@ swiftc Sources/EeveeSpotify/Lyrics/Models/KaraokeLyricsDto.swift \
   Sources/EeveeSpotify/Lyrics/Models/LyricsPlusPayload.swift \
   Sources/EeveeSpotify/Lyrics/Models/LyricsSearchQuery.swift \
   Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
+  Sources/EeveeSpotify/Lyrics/Models/LrcRedMatches.swift \
   Sources/EeveeSpotify/Lyrics/Models/KaraokeLyricsAdapter.swift \
   Sources/EeveeSpotify/Karaoke/KaraokeAnimationCurve.swift \
   Sources/EeveeSpotify/Karaoke/KaraokeReadability.swift \

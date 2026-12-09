@@ -466,7 +466,7 @@
 "lyrics_source_auto_description" = "Auto Select: every available provider is asked in turn, and the best lyrics for the current song are used.";
 "lyrics_source_auto_unavailable" = "Auto Select is only available when the now-playing style is Immersive or Apple Music. To use it, change the style on the Now Playing settings page first.";
 "lyrics_source_order" = "Lyrics Source Order";
-"lyrics_source_order_description" = "These providers are asked in order, from top to bottom.";
+"lyrics_source_order_description" = "The first source with synced lyrics is used. If none has timing, the first plain lyrics are used.";
 "lyrics_source_order_reset" = "Reset to Default Order";
 "lyrics_timing_word" = "Word";
 "lyrics_timing_line" = "Line";

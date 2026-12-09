@@ -45,9 +45,12 @@ enum LyricsAutoSelect {
 
     static func timeout(for source: LyricsSource) -> TimeInterval {
         switch source {
+        case .lrcRed:
+            // Cold lookups may need a direct-file miss, catalog lookup and TTML download.
+            return 7
         case .lrclib, .amllTtml, .spicy:
             return fastSourceTimeout
-        case .musixmatch, .petit, .netease, .genius, .appleMusicOfficialTtml, .lrcRed,
+        case .musixmatch, .petit, .netease, .genius, .appleMusicOfficialTtml,
              .bini, .unison, .qqMusic, .kugou, .lyricsPlus:
             // 这四个新源每个都要**两个**请求（搜索 + 取词），酷狗还可能连试三条候选，
             // 所以一律按"慢源"给 5 秒。

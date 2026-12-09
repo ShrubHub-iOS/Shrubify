@@ -163,7 +163,7 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
 
     let searchQuery = LyricsSearchQuery(
         title: title,
-        primaryArtist: track.artist,
+        primaryArtist: metadata["artist_name"].flatMap { $0.isEmpty ? nil : $0 } ?? track.artist,
         spotifyTrackId: id,
         durationMs: track.durationMs,
         // 全部艺人（`artist_name` / `artist_name:1` / …）—— 选歌判定要比对歌手，
