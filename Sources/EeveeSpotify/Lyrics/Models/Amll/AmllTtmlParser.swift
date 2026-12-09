@@ -556,13 +556,18 @@ enum AmllTtmlParser {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
 
+        func milliseconds(_ value: Double) -> Int? {
+            guard value.isFinite, value >= 0 else { return nil }
+            return Int(exactly: value.rounded())
+        }
+
         if value.hasSuffix("ms") {
             guard let ms = Double(value.dropLast(2)) else { return nil }
-            return Int(ms.rounded())
+            return milliseconds(ms)
         }
         if value.hasSuffix("s") {
             guard let seconds = Double(value.dropLast()) else { return nil }
-            return Int((seconds * 1000).rounded())
+            return milliseconds(seconds * 1000)
         }
 
         let parts = value.split(separator: ":")
@@ -570,13 +575,13 @@ enum AmllTtmlParser {
 
         if parts.count == 1 {
             guard let seconds = Double(parts[0]) else { return nil }
-            return Int((seconds * 1000).rounded())
+            return milliseconds(seconds * 1000)
         }
 
         guard let seconds = Double(parts[parts.count - 1]),
               let minutes = Double(parts[parts.count - 2]) else { return nil }
         let hours = parts.count >= 3 ? (Double(parts[parts.count - 3]) ?? 0) : 0
 
-        return Int(((hours * 3600 + minutes * 60 + seconds) * 1000).rounded())
+        return milliseconds((hours * 3600 + minutes * 60 + seconds) * 1000)
     }
 }

@@ -9,6 +9,7 @@ swiftc -module-cache-path "$TEST_BUILD/module-cache" Sources/EeveeSpotify/Shrubi
   Sources/EeveeSpotify/Lyrics/Models/Settings/KaraokeOptions.swift \
   Sources/EeveeSpotify/Lyrics/Models/KaraokeLyricsStore.swift \
   Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSource.swift \
+  Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSourceOrder.swift \
   Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsFallbacks.swift \
   Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsFallbackChain.swift \
   Sources/EeveeSpotify/Karaoke/KaraokePlaybackTracker.swift \

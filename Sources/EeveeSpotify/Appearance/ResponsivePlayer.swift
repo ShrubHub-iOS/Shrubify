@@ -286,7 +286,11 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
             self?.updatePlayback(KaraokePlaybackTracker.shared.snapshot())
         }, for: .touchCancel)
         progress.addAction(UIAction { [weak self] _ in
-            guard let self, !self.progress.isTracking, self.seekingTrackID == nil else { return }
+            guard let self else { return }
+            if self.progress.isTracking || self.seekingTrackID != nil {
+                self.updatePlayback(KaraokePlaybackTracker.shared.snapshot())
+                return
+            }
             self.seek()
         }, for: .valueChanged)
         scroll.addSubview(progress)
@@ -529,6 +533,8 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
         let shownPosition = progress.isTracking && duration > 0 ? Int(progress.value * Float(duration)) : position
         let elapsedText = duration > 0 ? Self.time(shownPosition) : "–:–"
         let remainingText = duration > 0 ? "−" + Self.time(max(0, duration - shownPosition)) : "–:–"
+        let spokenPosition = duration > 0 ? elapsedText + " / " + Self.time(duration) : nil
+        if progress.accessibilityValue != spokenPosition { progress.accessibilityValue = spokenPosition }
         if elapsed.text != elapsedText { elapsed.text = elapsedText }
         if remaining.text != remainingText { remaining.text = remainingText }
         if let play = actions["SPTNowPlayingPlayButton"], lastPlaybackState != state.isPlaying {
@@ -811,12 +817,13 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
     private func seek() {
         defer { seekingTrackID = nil }
         guard (seekingTrackID ?? trackID) == NowPlayingLyricsPlate.currentTrackId() else { return }
+        let targetFraction = progress.value
         let state = KaraokeSeek.refresh()
         guard state.durationMs > 0 else { return }
-        let milliseconds = Int(Float(state.durationMs) * progress.value)
+        let milliseconds = Int(Float(state.durationMs) * targetFraction)
         if tablet, KaraokeSeek.seek(milliseconds: milliseconds, trackID: trackID) { return }
         if let slider = activeNative("SPTNowPlayingSliderV2") as? UISlider {
-            slider.value = slider.minimumValue + progress.value * (slider.maximumValue - slider.minimumValue)
+            slider.value = slider.minimumValue + targetFraction * (slider.maximumValue - slider.minimumValue)
             slider.sendActions(for: .valueChanged)
             slider.sendActions(for: .touchUpInside)
             KaraokePlaybackTracker.shared.didSeek(milliseconds: milliseconds)

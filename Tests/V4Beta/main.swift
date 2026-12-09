@@ -157,6 +157,7 @@ for cls in [kSecClassKey, kSecClassInternetPassword, kSecClassGenericPassword, k
 check(FullResetHelper.deletionQuery(for: [labelKey: "Other app", refKey: ref]) == nil, "Do not delete unrelated references")
 check(FullResetHelper.deletionQuery(for: [labelKey: "Spotify", refKey: Data()]) == nil, "Reject empty references")
 
+check(Array(LyricsSourceOrder.defaultOrder.prefix(2)) == [.lrcRed, .lrclib], "Default lookup starts with lrc.red and LRCLIB")
 let recoverySuite = "Shrubify.RecoveryTests." + UUID().uuidString
 let recoveryDefaults = UserDefaults(suiteName: recoverySuite)!
 recoveryDefaults.set(true, forKey: "ShrubifyRecoveredIncompleteLaunch")

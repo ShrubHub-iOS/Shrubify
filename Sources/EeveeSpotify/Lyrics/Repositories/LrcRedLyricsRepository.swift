@@ -13,7 +13,14 @@ struct LrcRedLyricsRepository: LyricsRepository {
     }
 
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        if let isrc = query.isrc, let result = try getLyrics(isrc: isrc) { return result }
+        var tried = Set<String>()
+        func lookup(_ isrc: String) throws -> LyricsDto? {
+            try LyricsRequestBudget.check()
+            let key = isrc.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard tried.insert(key).inserted else { return nil }
+            return try getLyrics(isrc: key)
+        }
+        if let isrc = query.isrc, let result = try lookup(isrc) { return result }
         guard !query.title.isEmpty, !query.primaryArtist.isEmpty else { throw LyricsError.noSuchSong }
         var url = URLComponents()
         url.scheme = "https"
@@ -28,7 +35,7 @@ struct LrcRedLyricsRepository: LyricsRepository {
         }
         guard let request = url.url else { throw LyricsError.invalidSource }
         let response = try JSONDecoder().decode(MatchResponse.self, from: LyricsSourceHTTP.getData(request, tag: "lrc.red"))
-        let match = response.hits.first { candidate in
+        let matches = response.hits.filter { candidate in
             let durationMs = candidate.duration.flatMap { value in
                 value.isFinite && (0...86_400).contains(value) ? Int((value * 1000).rounded()) : nil
             }
@@ -36,8 +43,10 @@ struct LrcRedLyricsRepository: LyricsRepository {
                 && query.allArtistNames.contains { LyricsMatch.sameArtist(candidate.artist, $0) }
                 && LyricsMatch.lengthMatches(durationMs, query.durationMs, slackMs: 4500)
         }
-        guard let match, let result = try getLyrics(isrc: match.isrc) else { throw LyricsError.noSuchSong }
-        return result
+        for match in matches {
+            if let result = try lookup(match.isrc) { return result }
+        }
+        throw LyricsError.noSuchSong
     }
 
     private func getLyrics(isrc: String) throws -> LyricsDto? {
@@ -48,7 +57,7 @@ struct LrcRedLyricsRepository: LyricsRepository {
             try LyricsRequestBudget.check()
             return nil
         }
-        let parsed = try AmllTtmlParser.parse(file)
+        guard let parsed = try? AmllTtmlParser.parse(file) else { return nil }
         var dto = AmllLyricsMapper.makeDto(parsed, logTag: "lrc.red")
         guard !dto.lines.isEmpty else { return nil }
         dto.providerName = "lrc.red"

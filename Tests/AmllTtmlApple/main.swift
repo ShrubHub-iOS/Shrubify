@@ -260,6 +260,11 @@ do {
     print("  ok   an untimed-only TTML still throws (no fabricated timing)")
 }
 
+require(AmllTtmlParser.parseTimeMs("27.395") == 27395, "lrc.red fractional second timestamp")
+for invalid in ["NaNs", "infs", "1e308s", "-1ms"] {
+    require(AmllTtmlParser.parseTimeMs(invalid) == nil, "Ignore invalid TTML timestamp: " + invalid)
+}
+
 if failures == 0 {
     print("AmllTtmlApple: all assertions passed")
 } else {

@@ -22,22 +22,10 @@ enum LyricsSourceOrder {
     /// （那个前缀是早期键的历史包袱，见那次 l10n 清理）。
     static let userDefaultsKey = "lyricsSourceOrder"
 
-    /// 默认顺序。
-    ///
-    /// **LRCLIB 第一位**，这是本轮修"热门歌也显示没歌词"的关键：
-    /// 链路整条只有 `LyricsAutoSelect.totalBudget` 秒，而前面几个源要么要客户端密钥
-    /// （Spicy）、要么要 region / 匿名令牌（MxM / 国内三家），一个慢请求就能把预算
-    /// 烧光 —— 排在第 9 位的 LRCLIB 根本轮不到。把**唯一不需要任何配置**的源放首位，
-    /// 意味着任何一首歌都先拿到一份带时间轴的歌词；后面那些源仍会在
-    /// `upgradeBudget` 窗口内被问到，能升级成逐字照样升级（档次优先的判据在
-    /// `LyricsAutoSelect.isBetter`，与顺序无关）。
-    ///
-    /// 其余沿用 `sl - pl - 网易云 - qq - 酷狗 - un - mxm - bini - gen` 的底子，
-    /// 国内三家内部按 **酷狗 → 网易云 → QQ** 排（三家都能给逐字，顺序按命中稳定度定：
-    /// 酷狗与网易云更稳，QQ 的搜索更容易落到翻唱 / 同长度版本上）。
+    /// First choice for synchronized lyrics, followed by the remaining providers.
     static let defaultOrder: [LyricsSource] = [
-        .lrclib,       // 无令牌、带时间轴 —— 先保底
         .lrcRed,
+        .lrclib,
         .lyricsPlus,
         .amllTtml,     // amll
         .spicy,        // sl

@@ -369,50 +369,24 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
     }
     }
 
-    // MARK: - 自动优选（取代多级回退）
-    //
-    // 按 `LyricsAutoSelect.chain` 的顺序逐个问，保留**时间轴最细**的那一份。
-    //
-    // 与"多级回退"的区别只有一条，但就是这一条：**先答出来的不再等于被采用**。
-    // 先到的纯文本 / 逐行歌词先留在手里，链路继续往下问 ——
-    // 直到拿到逐字歌词，或者为「升级」预留的预算用完（见 `LyricsAutoSelect.shouldStop`）。
-    //
-    // 为什么不做成并发：这几个仓库各自持有 `URLSession` / `NSCache` / 令牌刷新状态
-    // （`AnonymousTokenHelper`），并发拉起来要逐个确认线程安全。串行 + 预算上限
-    // 已经能达到「逐字优先」的目的，风险小得多。
-    //
-    // - Returns: 保留下来的一份（`dto` 还没施加时间轴偏移 —— 那是 `makeLyrics` 的事）。
-    // - Throws: 一个源都没答上来时，抛**第一个**错误（保留"为什么没词"的原始原因，
-    // 而不是统一成 `unknownError`）。
+    /// Respect the configured order and keep plain lyrics as a fallback.
     private func autoSelectLyrics(
         searchQuery: LyricsSearchQuery,
         options: LyricsOptions
     ) throws -> LyricsAutoSelectPick {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let chain = LyricsAutoSelect.chain().filter { $0 != .spicy || UserDefaults.hasSpicyLyricsApiKey }
+        let chain = LyricsSourceOrder.current.filter { $0 != .spicy || UserDefaults.hasSpicyLyricsApiKey }
         var best: LyricsAutoSelectPick?
-        var firstTimedResultAt: TimeInterval?
         var firstError: Error?
 
         writeDebugLog(
             "[Lyrics] auto select chain: \(chain.map(\.description).joined(separator: " → "))"
-                + " (wanted \(LyricsAutoSelect.wantedTier.logName))"
         )
 
         for (index, source) in chain.enumerated() {
             try LyricsRequestBudget.check()
-            let remaining = Array(chain.dropFirst(index))
             let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
-            let upgradeElapsed = firstTimedResultAt.map { elapsed - $0 } ?? 0
-
-            if LyricsAutoSelect.shouldStop(best: best, elapsed: elapsed,
-                                           upgradeElapsed: upgradeElapsed, remaining: remaining) { break }
-            if best?.tier == .line, LyricsAutoSelect.wantsWordTiming, !source.canProduceWordTiming { continue }
-
-            var timeout = min(LyricsAutoSelect.timeout(for: source), LyricsAutoSelect.totalBudget - elapsed)
-            if best?.tier == .line || (best?.tier == .word && firstTimedResultAt != nil) {
-                timeout = min(timeout, LyricsAutoSelect.upgradeBudget - upgradeElapsed)
-            }
+            let timeout = min(LyricsAutoSelect.timeout(for: source), LyricsAutoSelect.totalBudget - elapsed)
             guard timeout > 0 else { break }
 
             writeDebugLog(
@@ -470,24 +444,13 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
                         tier: tier,
                         elapsed: ProcessInfo.processInfo.systemUptime - startedAt
                     )
-                    let better = LyricsAutoSelect.isBetter(pick, than: best)
-                    writeDebugLog(
-                        "[Lyrics] auto select: \(source.description) returned \(dto.lines.count) line(s),"
-                            + " \(tier.logName) — \(better ? "kept" : "not better than what we already have")"
-                    )
-                    if better {
-                        best = pick
-                        if tier >= .line {
-                            if firstTimedResultAt == nil { firstTimedResultAt = pick.elapsed }
-                            try LyricsRequestBudget.check()
-                            if CurrentSpotifyTrack.identifier == searchQuery.spotifyTrackId {
-                                let offset = LyricsTimingOffset.offsetMs(forTrackId: searchQuery.spotifyTrackId, source: source)
-                                var preview = offset == 0 ? dto : dto.applyingTimingOffset(offset)
-                                if preview.providerName.isEmpty { preview.providerName = source.description }
-                                publishShrubifyCustomLyrics(preview, trackId: searchQuery.spotifyTrackId)
-                            }
-                        }
+                    // A usable timestamped result fulfills the lookup in the user's
+                    // chosen order. Keep the first plain text result as a fallback.
+                    if tier >= .line {
+                        try LyricsRequestBudget.check()
+                        return pick
                     }
+                    if best == nil { best = pick }
                 }
             } else if let requestError {
                 // 自动优选模式下**不弹**任何源自己的配置弹窗：用户没有"选中"过其中任何一个，

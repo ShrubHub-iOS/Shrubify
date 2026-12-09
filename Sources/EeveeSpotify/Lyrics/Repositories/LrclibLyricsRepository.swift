@@ -113,13 +113,14 @@ class LrclibLyricsRepository: LyricsRepository {
                 }
             }
 
-            let minute = Int(captures["minute"]!)!
-            let seconds = Float(captures["seconds"]!)!
-            let content = captures["content"]!
+            guard let minute = Double(captures["minute"] ?? ""),
+                  let seconds = Double(captures["seconds"] ?? ""),
+                  let offset = Int(exactly: ((minute * 60 + seconds) * 1000).rounded()),
+                  let content = captures["content"] else { return nil }
 
             return LyricsLineDto(
                 content: content.lyricsNoteIfEmpty,
-                offsetMs: Int(minute * 60 * 1000 + Int(seconds * 1000))
+                offsetMs: offset
             )
         }
     }
@@ -199,7 +200,7 @@ class LrclibLyricsRepository: LyricsRepository {
             guard candidateNames.contains(where: { candidate in
                 wantedNames.contains { LyricsMatch.titlesMatch(candidate, $0) }
             }) else { continue }
-            guard let duration = hit.duration, duration > 0 else { continue }
+            guard let duration = hit.duration, duration > 0, duration <= 86_400 else { continue }
             let gap = LyricsMatch.lengthGap(Int(duration * 1000), trackMs) ?? 0
             guard gap <= 10_000 else { continue }
             let artistMatches = query.allArtistNames.contains {
@@ -246,12 +247,11 @@ class LrclibLyricsRepository: LyricsRepository {
             // 不能用 `components(separatedBy: "\n").dropLast` —— 那假定源以换行收束；
             // 没有尾换行的响应里**最后一行真歌词会被静默丢掉**（理由与判据见 `LyricsLineSplitting`）。
             let lines = LyricsLineSplitting.splitDroppingTrailingNewline(syncedLyrics)
-            writeDebugLog("[LRCLIB] Synced lyrics — \(lines.count) line(s)")
-            return LyricsDto(
-                lines: mapSyncedLyricsLines(lines),
-                timeSynced: true,
-                romanization: lines.canBeRomanized ? .canBeRomanized : .original
-            )
+            let timed = mapSyncedLyricsLines(lines)
+            if !timed.isEmpty {
+                return LyricsDto(lines: timed, timeSynced: true,
+                                 romanization: lines.canBeRomanized ? .canBeRomanized : .original)
+            }
         }
 
         guard let plainLyrics = song.plainLyrics else {
