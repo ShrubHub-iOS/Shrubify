@@ -12,7 +12,7 @@ struct LrcRedLyricsRepository: LyricsRepository {
             return try getLyrics(isrc: key)
         }
         if let isrc = query.isrc, let result = try lookup(isrc) { return result }
-        let titles = [query.title] + query.titleVariants
+        let titles = ([query.title] + query.titleVariants).flatMap { [LrcRedMatches.searchTitle($0), $0] }
         guard let artist = query.allArtistNames.first else { throw LyricsError.noSuchSong }
         var searched = Set<String>()
         for title in titles {

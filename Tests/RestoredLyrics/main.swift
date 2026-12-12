@@ -134,6 +134,12 @@ let catalogHits = Data(#"{"hits":[null,{"isrc":"other","title":"Example (Live)",
 let recordingIDs = try LrcRedMatches.identifiers(in: catalogHits, query: catalogQuery)
 check(recordingIDs == ["studio"], "Ignore malformed hits, preserve recording versions and accept alternate featured credits")
 
+let stay = LyricsSearchQuery(title: "STAY (with Justin Bieber)", primaryArtist: "The Kid LAROI", spotifyTrackId: "fixture", durationMs: 141806)
+let stayHits = Data(#"{"hits":[{"isrc":"wrong-guest","title":"STAY","artist":"The Kid LAROI, Another Artist","duration":141.806},{"isrc":"live","title":"STAY","artist":"Justin Bieber, The Kid LAROI","duration":151.76},{"isrc":"USSM12103949","title":"STAY","artist":"The Kid LAROI, Justin Bieber","duration":141.806}]}"#.utf8)
+check(LrcRedMatches.searchTitle(stay.title) == "STAY", "Search the catalog using the recording title")
+let stayIDs = try LrcRedMatches.identifiers(in: stayHits, query: stay)
+check(stayIDs == ["USSM12103949"], "Match the studio duet and reject alternate guests and durations")
+
 let redLines = LrcRedTimedText.parse("[ti:Fixture]\r\n[00:01.50]<00:01.50>Hello <00:01.84>world<00:02.12>\r\n[00:03.25]Another line")
 check(redLines.count == 2 && redLines.first?.content == "Hello world" && redLines.first?.endOffsetMs == 2120, "lrc.red enhanced LRC preserves text and line end")
 check(redLines.first?.words?.map(\.startMs) == [1500, 1840] && redLines.last?.offsetMs == 3250, "lrc.red preserves both word and plain line timing")
