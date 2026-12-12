@@ -294,7 +294,7 @@ jobs:
             command -v wget >/dev/null || missing+=(wget)
             if (( ${#missing[@]} )); then
               if [[ "$(readlink /usr/local/bin/openssl || true)" == *openssl@1.1/* ]]; then
-                brew unlink openssl@1.1
+                unlink /usr/local/bin/openssl
               fi
               HOMEBREW_NO_AUTO_UPDATE=1 brew install "${missing[@]}"
             fi
