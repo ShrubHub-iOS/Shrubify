@@ -286,7 +286,18 @@ jobs:
             # and IPA injection are needed. Do not install build toolchains.
             if ! command -v dpkg-deb >/dev/null 2>&1; then brew install dpkg; fi
           else
-            brew install make dpkg ldid wget
+            # Reuse runner tools. Upgrading wget pulls in another OpenSSL build.
+            missing=()
+            command -v gmake >/dev/null || missing+=(make)
+            command -v dpkg-deb >/dev/null || missing+=(dpkg)
+            command -v ldid >/dev/null || missing+=(ldid)
+            command -v wget >/dev/null || missing+=(wget)
+            if (( ${#missing[@]} )); then
+              if [[ "$(readlink /usr/local/bin/openssl || true)" == *openssl@1.1/* ]]; then
+                brew unlink openssl@1.1
+              fi
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install "${missing[@]}"
+            fi
             echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
           fi
           python3 -m pip install --upgrade --break-system-packages \
