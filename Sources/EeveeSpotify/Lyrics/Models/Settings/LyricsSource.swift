@@ -182,16 +182,8 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
         }
     }
 
-    /// 没有存过来源时的默认值。
-    ///
-    /// 日本用 PetitLyrics（Musixmatch 的日文覆盖差，那边它才是主力）；其他地区用**自动优选**：
-    /// 链路自己会跳过没填密钥的 Spicy Lyrics（见 `CustomLyrics` 里那条 `continue`），
-    /// 并按"逐字优先、覆盖兜底"排好序，比钉死某一个单源更接近"点开就有最好的那份"。
-    ///
-    /// ⚠️ 自动优选只在沉浸式 / Apple Music 样式下可选，原生样式由 `stockStyleFallback` 接手。
-    static var defaultSource: LyricsSource {
-        isJapaneseRegion ? .petit : .autoSelect
-    }
+    /// Applied only when the user has no saved source.
+    static var defaultSource: LyricsSource { .amLyrics }
 
     /// 默认来源在**当前听歌页样式**下不可用时的兜底。
     ///
@@ -209,5 +201,5 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
 // Source compatibility for previously saved Shrubify settings and migration tests.
 extension LyricsSource {
     static var spicylyrics: LyricsSource { .spicy }
-    var supportsCustomLyricsView: Bool { isReplacingLyrics && self != .genius }
+    var supportsCustomLyricsView: Bool { isReplacingLyrics }
 }

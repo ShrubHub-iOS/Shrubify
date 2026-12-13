@@ -1,4 +1,4 @@
-# Shrubify 4.2.5~beta26 testing checklist
+# Shrubify 4.2.5~beta27 testing checklist
 
 ## 4.2.5 beta 19 on iPad
 

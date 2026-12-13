@@ -51,14 +51,14 @@ func loadLyricsDataAsync(_ path: String, originalLyrics: Lyrics? = nil, force: B
             if let data { completion(data); return }
             if let originalLyrics, let id = extractTrackId(from: path),
                CurrentSpotifyTrack.identifier == id,
-               KaraokeLyricsStore.shared.lyrics(forTrackId: id) == nil, originalLyrics.data.timeSynchronized,
+               KaraokeLyricsStore.shared.lyrics(forTrackId: id) == nil,
                !originalLyrics.data.lines.isEmpty {
                 let lines = originalLyrics.data.lines.map {
                     LyricsLineDto(content: $0.content, offsetMs: Int($0.offsetMs))
                 }
                 let provider = originalLyrics.data.providedBy
                 if let lyrics = KaraokeLyricsAdapter.convert(
-                    lines: lines, timeSynced: true, providerName: provider.isEmpty ? "Spotify" : provider
+                    lines: lines, timeSynced: originalLyrics.data.timeSynchronized, providerName: provider.isEmpty ? "Spotify" : provider
                 ) {
                     KaraokeLyricsStore.shared.set(trackId: id, lyrics: lyrics)
                 }

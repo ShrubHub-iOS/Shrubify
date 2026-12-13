@@ -563,7 +563,8 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
             requestedPreviewTrack = nil
             clearInlineLyric()
         }
-        if let cached = store.lyrics(forTrackId: trackID) { previewLyrics = cached }
+        previewLyrics = store.lyrics(forTrackId: trackID)
+        if previewLyrics?.lines.isEmpty != false { clearInlineLyric() }
         previewOffset = UserDefaults.karaokeOptions.timingOffsetMs
     }
 

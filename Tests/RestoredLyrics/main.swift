@@ -24,7 +24,10 @@ let lineOnly = KaraokeLyricsAdapter.convert(lines: plain, timeSynced: true, prov
 check(lineOnly.lines.count == 2 && lineOnly.lines[0].plainText == "First line", "Stable ordering and blank-line filtering")
 check(lineOnly.lines[0].endMs == 2000 && lineOnly.lines[1].endMs == 3000, "Blank timing markers must still close the preceding line")
 check(lineOnly.lines[0].syllables.allSatisfy { $0.startMs == 1000 && $0.endMs == 1000 }, "Do not invent word timing for line-only sources")
-check(KaraokeLyricsAdapter.convert(lines: plain, timeSynced: false, providerName: "Genius") == nil, "Untimed text must not become fake karaoke")
+let reading = KaraokeLyricsAdapter.convert(lines: [plain[0], plain[2], plain[1]], timeSynced: false, providerName: "Genius")!
+check(reading.untimedText == "Second line\n\nFirst line" && reading.providerName == "Genius", "Preserve provider order, stanza breaks and attribution")
+check(reading.timingLabel == "Untimed" && reading.lines.isEmpty && reading.previewLineIndex(at: 1500) == nil, "Plain lyrics never enter the timed player preview")
+check(KaraokeLyricsAdapter.convert(lines: [plain[2]], timeSynced: false, providerName: "Genius") == nil, "Blank lyrics must retain the retry state")
 let rtl = KaraokeLyricsAdapter.convert(lines: [LyricsLineDto(content: "שלום עולם", offsetMs: 0)], timeSynced: true, providerName: "PetitLyrics")!
 check(rtl.isRTL && rtl.lines[0].plainText == "שלום עולם", "Restore the original RTL model")
 let partialLine = LyricsLineDto(content: "Hello, missing words!", offsetMs: 500, endOffsetMs: 1400,

@@ -22,7 +22,25 @@ struct KaraokeLyricsView: View {
                 topBar
                     .padding(.top, 8)
                 if let lyrics = model.lyrics {
-                    content(lyrics: lyrics, layouts: model.layouts)
+                    Group {
+                        if let text = lyrics.untimedText {
+                            ScrollView {
+                                VStack(spacing: 24) {
+                                    Text(verbatim: text)
+                                        .font(.system(size: CGFloat(options.resolvedFontSize), weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .lineSpacing(CGFloat(options.resolvedLineSpacing))
+                                        .multilineTextAlignment(options.textAlignment == .center ? .center :
+                                            (options.textAlignment == .leading ? .leading : .trailing))
+                                        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: options.textAlignment.horizontalAlignment, vertical: .top))
+                                    KaraokeCreditsFooterView(lyrics: lyrics)
+                                }
+                                .padding(.vertical, 20)
+                            }
+                        } else {
+                            content(lyrics: lyrics, layouts: model.layouts)
+                        }
+                    }
                         .frame(maxWidth: 900)
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .id(model.trackId)
@@ -34,7 +52,7 @@ struct KaraokeLyricsView: View {
                             Text("Trying your sources in order").foregroundColor(.white.opacity(0.86))
                         } else {
                             Image(systemName: "text.quote").font(.largeTitle)
-                            Text("Could not load timed lyrics").font(.headline)
+                            Text("Could not load lyrics").font(.headline)
                             Button("Try again") { model.retryLyrics() }
                                 .buttonStyle(.bordered)
                         }

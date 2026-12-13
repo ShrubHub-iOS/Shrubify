@@ -115,7 +115,10 @@ struct KaraokeLineDto: Equatable {
 }
 
 struct KaraokeLyricsDto: Equatable {
+    var untimedText: String? = nil
+
     var timingLabel: String {
+        if untimedText != nil { return "Untimed" }
         let timed = lines.filter(\.hasWordTiming).count
         if timed == 0 { return "Line sync" }
         return timed == lines.count ? "Word sync" : "Partial word sync"

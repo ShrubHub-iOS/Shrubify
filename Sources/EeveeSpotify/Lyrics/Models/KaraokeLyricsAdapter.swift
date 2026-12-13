@@ -5,7 +5,17 @@ import Foundation
 enum KaraokeLyricsAdapter {
     static func convert(lines source: [LyricsLineDto], timeSynced: Bool,
                         providerName: String, contributors: [LyricsContributor] = []) -> KaraokeLyricsDto? {
-        guard timeSynced else { return nil }
+        let uploader = contributors.first { $0.role == .uploader }
+        let maker = contributors.first { $0.role == .maker }
+        var lyrics = KaraokeLyricsDto(lines: [], songWriters: [], providerCode: nil,
+            providerName: providerName, uploaderName: uploader?.name, uploaderUrl: uploader?.url?.absoluteString,
+            makerName: maker?.name, makerUrl: maker?.url?.absoluteString)
+        if !timeSynced {
+            let text = source.map(\.content).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            lyrics.untimedText = text
+            return lyrics
+        }
         let sorted = source.enumerated().filter { ($0.element.offsetMs ?? -1) >= 0 }
             .sorted { $0.element.offsetMs == $1.element.offsetMs ? $0.offset < $1.offset : $0.element.offsetMs! < $1.element.offsetMs! }
             .map(\.element)
@@ -26,11 +36,8 @@ enum KaraokeLyricsAdapter {
                                         originalText: content))
         }
         guard !result.isEmpty else { return nil }
-        let uploader = contributors.first { $0.role == .uploader }
-        let maker = contributors.first { $0.role == .maker }
-        return KaraokeLyricsDto(lines: result, songWriters: [], providerCode: nil,
-            providerName: providerName, uploaderName: uploader?.name, uploaderUrl: uploader?.url?.absoluteString,
-            makerName: maker?.name, makerUrl: maker?.url?.absoluteString)
+        lyrics.lines = result
+        return lyrics
     }
 
     private static func untimedFragments(_ text: Substring, at time: Int) -> [KaraokeSyllableDto] {
