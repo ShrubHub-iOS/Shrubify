@@ -97,6 +97,12 @@ extension URL {
             return true
         }
 
+        // Match explicit creative path segments, including terminal and plural forms.
+        if host == "spotify.com" || host.hasSuffix(".spotify.com") || host.hasSuffix(".scdn.co") {
+            let creativeSegments: Set<String> = ["audio-ad", "audio-ads", "video-ad", "video-ads", "audio_ad", "video_ad"]
+            if path.split(separator: "/").contains(where: { creativeSegments.contains(String($0)) }) { return true }
+        }
+
         // Ad creative media and its player plumbing.
         if path.contains("audio-ad/") || path.contains("video-ad/")
             || path.contains("in-stream-ad") || path.contains("in-streamad")

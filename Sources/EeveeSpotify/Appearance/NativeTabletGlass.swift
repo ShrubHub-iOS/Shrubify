@@ -637,8 +637,8 @@ enum NativeTabletGlass {
                     state.removeMaterial()
                     state.nativeDock = dock
                 }
-                state.compactRow?.restore()
-                state.compactRow = nil
+                // The dock matches the measured items with these margins applied.
+                // Restore them only when releasing ownership of the row.
                 let root = dockBackingRoot(for: host, navigationRoot: state.navigationRoot)
                 let band = dock.convert(dock.bounds, to: root)
                 clipTabFooter(host, root: root, band: band, state: state)
@@ -711,6 +711,7 @@ enum NativeTabletGlass {
                 guard let host, let state, host.window != nil, enabled else { return }
                 state.geometryRetry = nil
                 host.setNeedsLayout()
+                host.layoutIfNeeded()
                 update(host, state, canRetryGeometry: false)
             }
         }

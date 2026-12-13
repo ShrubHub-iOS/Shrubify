@@ -49,6 +49,7 @@ enum LyricsRequestBudget {
     }
 
     static func check() throws {
+        if cancellation?.isCancelled == true { throw URLError(.cancelled) }
         if remaining(maximum: 1) <= 0 { throw URLError(.timedOut) }
     }
 

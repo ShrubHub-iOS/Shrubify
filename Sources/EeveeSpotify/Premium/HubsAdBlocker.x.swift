@@ -100,59 +100,27 @@ class HubsAdBlocker: ClassHook<NSObject> {
         return false
     }
 
-    private func filterComponents(_ components: [[String: Any]]) -> [[String: Any]] {
-        var result = [[String: Any]]()
-        for var component in components {
-            if isAdComponent(component) {
-                continue
+    private func filteredChildren(of component: [String: Any]) -> [String: Any] {
+        var result = component
+        for key in ["body", "children", "rows", "sections", "overlays"] {
+            guard let entries = component[key] as? [Any] else { continue }
+            result[key] = entries.compactMap { entry -> Any? in
+                guard let child = entry as? [String: Any] else { return entry }
+                return isAdComponent(child) ? nil : filteredChildren(of: child)
             }
-            if let children = component["children"] as? [[String: Any]] {
-                component["children"] = filterComponents(children)
-            }
-            if let rows = component["rows"] as? [[String: Any]] {
-                component["rows"] = filterComponents(rows)
-            }
-            if let body = component["body"] as? [[String: Any]] {
-                component["body"] = filterComponents(body)
-            }
-            result.append(component)
+        }
+        if let header = component["header"] as? [String: Any] {
+            if isAdComponent(header) { result.removeValue(forKey: "header") }
+            else { result["header"] = filteredChildren(of: header) }
         }
         return result
     }
 
     func addJSONDictionary(_ dictionary: NSDictionary?) {
-        guard var mutableDict = dictionary as? [String: Any] else {
+        guard let page = dictionary as? [String: Any] else {
             orig.addJSONDictionary(dictionary)
             return
         }
-
-        // Filter top-level "body" array
-        if let body = mutableDict["body"] as? [[String: Any]] {
-            mutableDict["body"] = filterComponents(body)
-        }
-
-        // Filter "header" component
-        if var header = mutableDict["header"] as? [String: Any] {
-            if isAdComponent(header) {
-                mutableDict.removeValue(forKey: "header")
-            } else {
-                if let children = header["children"] as? [[String: Any]] {
-                    header["children"] = filterComponents(children)
-                }
-                mutableDict["header"] = header
-            }
-        }
-
-        // Filter "overlays" array
-        if let overlays = mutableDict["overlays"] as? [[String: Any]] {
-            mutableDict["overlays"] = filterComponents(overlays)
-        }
-
-        // Filter "sections" array (used in some page types)
-        if let sections = mutableDict["sections"] as? [[String: Any]] {
-            mutableDict["sections"] = filterComponents(sections)
-        }
-
-        orig.addJSONDictionary(mutableDict as NSDictionary)
+        orig.addJSONDictionary(filteredChildren(of: page) as NSDictionary)
     }
 }

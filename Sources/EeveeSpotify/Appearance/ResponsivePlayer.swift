@@ -394,7 +394,7 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
     func refresh(image: UIImage?, trackID: String) {
         guard let page else { return }
         let info = CurrentSpotifyTrack.snapshot
-        let currentID = info?.identifier ?? (tablet && !self.trackID.isEmpty ? self.trackID : trackID)
+        let currentID = info.map { $0.identifier ?? "" } ?? (tablet && !self.trackID.isEmpty ? self.trackID : trackID)
         if self.trackID != currentID {
             self.trackID = currentID
             artwork.image = nil; background.image = nil
@@ -406,12 +406,14 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
             previewLyrics = nil
             requestedPreviewTrack = nil
             if tablet {
+                scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+                trackDetails.isHidden = true
                 clearInlineLyric()
                 refreshPreview()
             }
         }
         // An image is only accepted for the metadata request's exact track.
-        if trackID == currentID, let image, consideredArtwork !== image {
+        if !currentID.isEmpty, trackID == currentID, let image, consideredArtwork !== image {
             consideredArtwork = image
             let existingWidth = artwork.image.map { $0.size.width * $0.scale } ?? 0
             if !tablet || (ArtworkInspector.usableImage(image) && image.size.width * image.scale >= existingWidth) {
@@ -424,6 +426,11 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
         }
         discoverNative(in: page)
         if let info {
+            let credits = info.metadata.keys
+                .filter { $0 == "artist_name" || $0.hasPrefix("artist_name:") }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .compactMap { info.metadata[$0] }
+            let performers = PlayerTrackDetailsView.performerNames(artist: info.artist, creditedArtists: credits)
             if tablet {
                 headerTitle.text = info.metadata["album_title"]
                     ?? (native.object(forKey: NowPlayingIOS27.navTitleIdentifier as NSString) as? UILabel)?.text
@@ -431,15 +438,13 @@ final class ResponsivePlayerView: UIView, UIScrollViewDelegate {
                 trackDetails.setTrack(id: currentID, title: info.title, artist: info.artist,
                                       album: info.metadata["album_title"], isrc: info.metadata["isrc"] ?? info.metadata["ISRC"],
                                       artistURI: info.metadata["artist_uri"],
-                                      creditedArtists: info.metadata.keys
-                                        .filter { $0 == "artist_name" || $0.hasPrefix("artist_name:") }
-                                        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                                        .compactMap { info.metadata[$0] })
+                                      performers: performers)
             }
             title.setTitle(info.title, for: .normal)
-            artist.setTitle(info.artist, for: .normal)
+            artist.setTitle(performers, for: .normal)
             title.accessibilityLabel = info.title
-            artist.accessibilityLabel = "Artist: " + info.artist
+            artist.accessibilityLabel = performers
+            artist.accessibilityHint = "Open artist page for " + info.artist
             title.isEnabled = info.metadata["album_uri"] != nil && SpotifyURIOpener.isReady
             title.accessibilityHint = title.isEnabled ? "Open album" : nil
             artist.isEnabled = PlayerArtistPhoto.artistID(from: info.metadata["artist_uri"]) != nil

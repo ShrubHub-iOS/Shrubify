@@ -398,7 +398,7 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
             var resultDto: LyricsDto?
             var requestError: Error?
 
-            let cancellation = LyricsRequestBudget.cancellation
+            let cancellation = LyricsCancellationToken(parent: LyricsRequestBudget.cancellation)
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     resultDto = try LyricsRequestBudget.withLimit(seconds: timeout, cancellation: cancellation) {
@@ -411,6 +411,8 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
             }
 
             if !LyricsRequestBudget.waitSignal(semaphore, maximum: timeout) {
+                cancellation.cancel()
+                try LyricsRequestBudget.check()
                 writeDebugLog("[Lyrics] auto select: \(source.description) timed out after \(timeout)s")
                 if firstError == nil { firstError = LyricsError.unknownError }
                 continue

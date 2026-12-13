@@ -110,8 +110,15 @@ final class PlayerTrackDetailsView: UIView {
         label.numberOfLines = 0
     }
 
+    static func performerNames(artist: String, creditedArtists: [String]) -> String {
+        return creditedArtists.reduce(into: artist.components(separatedBy: ", ")) { list, raw in
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, !list.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { list.append(name) }
+        }.joined(separator: ", ")
+    }
+
     func setTrack(id: String, title: String, artist: String, album: String?, isrc: String?,
-                  artistURI: String?, creditedArtists: [String]) {
+                  artistURI: String?, performers names: String) {
         guard !id.isEmpty, !artist.isEmpty else { return }
         let nextPhotoID = PlayerArtistPhoto.artistID(from: artistURI)
         artistLink.isHidden = nextPhotoID == nil
@@ -123,10 +130,7 @@ final class PlayerTrackDetailsView: UIView {
             photoRow.isHidden = true
             onContentChange?()
         }
-        let names = creditedArtists.reduce(into: artist.components(separatedBy: ", ")) { list, raw in
-            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !name.isEmpty, !list.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { list.append(name) }
-        }.joined(separator: ", ")
+        isHidden = false
         guard id != self.id else {
             if names != performers, let row = credits.arrangedSubviews.first as? UIStackView,
                let label = row.arrangedSubviews.last as? UILabel {
