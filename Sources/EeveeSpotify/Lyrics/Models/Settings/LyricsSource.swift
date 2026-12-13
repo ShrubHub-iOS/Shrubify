@@ -38,12 +38,13 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
     case kugou
     case lrcRed
     case lyricsPlus
+    case amLyrics
 
     static var allCases: [LyricsSource] {
         return [
             .genius, .lrclib, .lrcRed, .lyricsPlus, .amllTtml, .musixmatch, .petit,
             .bini, .unison, .spicy, .netease, .qqMusic, .kugou,
-            .autoSelect
+            .autoSelect, .amLyrics
         ]
     }
 
@@ -82,6 +83,7 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
         return "KuGou"
     case .lrcRed:
         return "lrc.red"
+    case .amLyrics: return "am-lyrics"
     case .lyricsPlus:
         return "LyricsPlus"
     case .appleMusicOfficialTtml:
@@ -119,6 +121,7 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
         case .qqMusic: return "qqmusic"
         case .kugou: return "kugou"
         case .lrcRed: return "lrcRed"
+        case .amLyrics: return "amLyrics"
         case .lyricsPlus: return "lyricsPlus"
         }
     }
@@ -141,6 +144,7 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
         case "qqmusic": self = .qqMusic
         case "kugou": self = .kugou
         case "lrcRed": self = .lrcRed
+        case "amLyrics": self = .amLyrics
         case "lyricsPlus": self = .lyricsPlus
         default: return nil
         }
@@ -154,7 +158,7 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
     /// Apple Music 官方 TTML（实验开关，不进链路）。
     var orderKey: String? {
         switch self {
-        case .notReplaced, .autoSelect, .appleMusicOfficialTtml:
+        case .notReplaced, .autoSelect, .amLyrics, .appleMusicOfficialTtml:
             return nil
         default:
             return offsetStorageKey
@@ -173,7 +177,7 @@ enum LyricsSource: Int, CaseIterable, CustomStringConvertible {
         case .amllTtml, .netease, .qqMusic, .kugou:
             return true
         case .genius, .lrclib, .musixmatch, .petit, .notReplaced, .spicy,
-             .autoSelect, .appleMusicOfficialTtml, .bini, .unison, .lrcRed, .lyricsPlus:
+             .autoSelect, .amLyrics, .appleMusicOfficialTtml, .bini, .unison, .lrcRed, .lyricsPlus:
             return false
         }
     }

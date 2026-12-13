@@ -55,7 +55,7 @@ enum LyricsAutoSelect {
             // 这四个新源每个都要**两个**请求（搜索 + 取词），酷狗还可能连试三条候选，
             // 所以一律按"慢源"给 5 秒。
             return slowSourceTimeout
-        case .notReplaced, .autoSelect:
+        case .notReplaced, .autoSelect, .amLyrics:
             return 0
         }
     }

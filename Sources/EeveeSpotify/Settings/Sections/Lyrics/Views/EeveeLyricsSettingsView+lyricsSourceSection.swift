@@ -48,6 +48,9 @@ extension EeveeLyricsSettingsView {
     private func lyricsSourceFooter() -> some View {
         var text = "lyrics_source_restart_note".localized
 
+        if viewModel.lyricsSource == .amLyrics {
+            text.append("\n\nNative provider order adapted from [am-lyrics by binimum](https://github.com/binimum/am-lyrics). Word timing is preferred when available.")
+        }
         var isFirst = true
         for source in LyricsSourceOrder.current {
             guard let description = Self.sourceDescription(for: source) else { continue }
@@ -100,7 +103,7 @@ extension EeveeLyricsSettingsView {
         case .kugou:           return "kugou_description".localized
         case .lrcRed:          return "[lrc.red](https://lrc.red/api) provides community lyrics with word and line timing."
         case .lyricsPlus:      return "[LyricsPlus](https://github.com/ibratabian17/LyricsPlus) finds word-timed, line-timed and plain lyrics across providers."
-        case .notReplaced, .autoSelect, .appleMusicOfficialTtml:
+        case .notReplaced, .autoSelect, .amLyrics, .appleMusicOfficialTtml:
             return nil
         }
     }
@@ -165,7 +168,7 @@ extension EeveeLyricsSettingsView {
                     lrclibURLField()
                 }
 
-                if viewModel.lyricsSource == .spicy || viewModel.lyricsSource == .autoSelect {
+                if [.spicy, .autoSelect, .amLyrics].contains(viewModel.lyricsSource) {
                     spicyLyricsKeyField()
                 }
             }

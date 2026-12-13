@@ -68,7 +68,7 @@ private func lyricsRepository(for source: LyricsSource) -> LyricsRepository {
         return KuGouLyricsRepository.shared
     case .appleMusicOfficialTtml:
         return appleMusicTtmlLyricsRepository
-    case .notReplaced, .autoSelect:
+    case .notReplaced, .autoSelect, .amLyrics:
         // Never actually reached — callers filter these out beforehand.
         return geniusLyricsRepository
     }
@@ -245,7 +245,7 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
         spicyLyricsKeyMissingFallback = true
     }
 
-    if source == .autoSelect {
+    if source == .autoSelect || source == .amLyrics {
 
         writeDebugLog("[Lyrics] Auto select enabled")
 
@@ -253,9 +253,9 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
         // 否则它一直是空串，占位 payload 的 `providedBy` 只会显示成裸的 "EeveeSpotify"，
         // 四源全败时看不出是哪个环节没找到词。
         // 自动优选不是"某一个源"，所以署这条链本身（本地化后 = "自动优选"）。
-        lastRequestedLyricsSourceDescription = LyricsSource.autoSelect.description
+        lastRequestedLyricsSourceDescription = source.description
 
-        let picked = try autoSelectLyrics(searchQuery: searchQuery, options: options)
+        let picked = try autoSelectLyrics(searchQuery: searchQuery, options: options, mode: source)
         return try makeLyrics(from: picked.dto, source: picked.source, trackId: searchQuery.spotifyTrackId)
 
     } else {
@@ -372,10 +372,13 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
     /// Respect the configured order and keep plain lyrics as a fallback.
     private func autoSelectLyrics(
         searchQuery: LyricsSearchQuery,
-        options: LyricsOptions
+        options: LyricsOptions, mode: LyricsSource
     ) throws -> LyricsAutoSelectPick {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let chain = LyricsSourceOrder.current.filter { $0 != .spicy || UserDefaults.hasSpicyLyricsApiKey }
+        let order: [LyricsSource] = mode == .amLyrics
+            ? [.lrcRed, .bini, .spicy, .unison, .lyricsPlus, .lrclib, .genius]
+            : LyricsSourceOrder.current
+        let chain = order.filter { $0 != .spicy || UserDefaults.hasSpicyLyricsApiKey }
         var best: LyricsAutoSelectPick?
         var firstError: Error?
 
@@ -386,7 +389,8 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
         for (index, source) in chain.enumerated() {
             try LyricsRequestBudget.check()
             let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
-            let timeout = min(LyricsAutoSelect.timeout(for: source), LyricsAutoSelect.totalBudget - elapsed)
+            let budget = min(LyricsAutoSelect.totalBudget - elapsed, LyricsRequestBudget.remaining(maximum: LyricsAutoSelect.totalBudget))
+            let timeout = min(LyricsAutoSelect.timeout(for: source), budget - (best == nil ? 0 : 0.25))
             guard timeout > 0 else { break }
 
             writeDebugLog(
@@ -448,11 +452,11 @@ private func loadCustomLyricsForCurrentTrack(_ track: SafeTrackMetadata) throws 
                     )
                     // A usable timestamped result fulfills the lookup in the user's
                     // chosen order. Keep the first plain text result as a fallback.
-                    if tier >= .line {
+                    if tier >= (mode == .amLyrics ? .word : .line) || (mode == .amLyrics && source == .lrclib && tier == .line) {
                         try LyricsRequestBudget.check()
                         return pick
                     }
-                    if best == nil { best = pick }
+                    if best == nil || tier > best!.tier { best = pick }
                 }
             } else if let requestError {
                 // 自动优选模式下**不弹**任何源自己的配置弹窗：用户没有"选中"过其中任何一个，

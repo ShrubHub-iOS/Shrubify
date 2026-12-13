@@ -68,6 +68,15 @@ extension URL {
         self.path.contains("pushka-tokens")
     }
     
+    // The playback delegate also carries media, authentication and Connect traffic.
+    var isCoreAdRequest: Bool {
+        guard let host = host?.lowercased() else { return false }
+        if ["ad.spotify.com", "ads.spotify.com", "aet.spotify.com"].contains(host) { return true }
+        guard host == "spclient.wg.spotify.com" || host.hasSuffix("-spclient.spotify.com") else { return false }
+        let segments = path.lowercased().split(separator: "/")
+        return segments.contains { ["ads", "ad-logic", "adlogic", "ad-inventory", "audio-ad", "video-ad"].contains($0) }
+    }
+
     var isAdRelated: Bool {
         let path = self.path.lowercased()
         let host = (self.host ?? "").lowercased()

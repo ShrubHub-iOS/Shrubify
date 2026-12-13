@@ -185,7 +185,7 @@ class SponsoredPlaylistHeaderViewKill: ClassHook<UIView> {
         target.isUserInteractionEnabled = false
         if target.superview != nil {
             adlog("AdsSponsoredPlaylistHeaderCentralView")
-            target.removeFromSuperview()
+
         }
     }
 }
@@ -216,7 +216,7 @@ class EmbeddedAdAdapterElementUIKill: ClassHook<NSObject> {
         view.isUserInteractionEnabled = false
         if view.superview != nil {
             adlog("EmbeddedAdAdapterElementUI (scroll-feed ad card)")
-            view.removeFromSuperview()
+
         }
     }
 }
@@ -338,7 +338,7 @@ class HtmlAdElementUIKill: ClassHook<NSObject> {
         view.isUserInteractionEnabled = false
         if view.superview != nil {
             adlog("HtmlAdElementUI")
-            view.removeFromSuperview()
+
         }
     }
 }
@@ -356,8 +356,97 @@ class DSAMainViewKill: ClassHook<NSObject> {
         view.isUserInteractionEnabled = false
         if view.superview != nil {
             adlog("DSAMainView")
-            view.removeFromSuperview()
+
         }
+    }
+}
+
+// Selected ad-only targets adapted from SideloadLabs/EeveeSpotifyReincarnated
+// (GPL-3.0, commit 93269d05c4daf792194bb6982acaf228b4a44129).
+struct RealTimeAdControllerServiceGroup: HookGroup {}
+struct AdsBaseServiceGroup: HookGroup {}
+struct AdsElementServiceGroup: HookGroup {}
+struct AdOnAppOpenServiceGroup: HookGroup {}
+struct EmbeddedCTACardsServiceGroup: HookGroup {}
+struct NativeAdsElementServiceGroup: HookGroup {}
+struct CoreURLSessionAdsGroup: HookGroup {}
+
+class RealTimeAdControllerServiceKill: ClassHook<NSObject> {
+    typealias Group = RealTimeAdControllerServiceGroup
+    static let targetName =
+        "_TtC36AdsPlatform_RealTimeAdControllerImpl31RealTimeAdControllerServiceImpl"
+
+    func load() {
+        adlog("RealTimeAdControllerServiceImpl.load")
+    }
+}
+
+class AdsBaseServiceKill: ClassHook<NSObject> {
+    typealias Group = AdsBaseServiceGroup
+    static let targetName =
+        "_TtC23AdsPlatform_AdsBaseImpl18AdsBaseServiceImpl"
+
+    func load() {
+        adlog("AdsBaseServiceImpl.load")
+    }
+}
+
+class AdsElementServiceKill: ClassHook<NSObject> {
+    typealias Group = AdsElementServiceGroup
+    static let targetName =
+        "_TtC23AdsPlatform_ElementImpl18ElementServiceImpl"
+
+    func load() {
+        adlog("ElementServiceImpl.load")
+    }
+}
+
+class AdOnAppOpenServiceKill: ClassHook<NSObject> {
+    typealias Group = AdOnAppOpenServiceGroup
+    static let targetName =
+        "_TtC29AdsStandalone_AdOnAppOpenImpl22AdOnAppOpenServiceImpl"
+
+    func load() {
+        adlog("AdOnAppOpenServiceImpl.load")
+    }
+}
+
+class EmbeddedCTACardsServiceKill: ClassHook<NSObject> {
+    typealias Group = EmbeddedCTACardsServiceGroup
+    static let targetName =
+        "_TtC32AdsEmbedded_EmbeddedCTACardsImpl23EmbeddedCTACardsService"
+
+    func load() {
+        adlog("EmbeddedCTACardsService.load")
+    }
+}
+
+class NativeAdsElementServiceKill: ClassHook<NSObject> {
+    typealias Group = NativeAdsElementServiceGroup
+    static let targetName =
+        "_TtC21NativeAds_ElementImpl27NativeAdsElementServiceImpl"
+
+    func load() {
+        adlog("NativeAdsElementServiceImpl.load")
+    }
+}
+
+class CoreURLSessionAdsKill: ClassHook<NSObject> {
+    typealias Group = CoreURLSessionAdsGroup
+    static let targetName = "SPTCoreURLSessionDataDelegate"
+
+    func URLSession(
+        _ session: URLSession,
+        dataTask task: URLSessionDataTask,
+        didReceiveResponse response: URLResponse,
+        completionHandler handler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        if let url = task.currentRequest?.url ?? task.originalRequest?.url, url.isCoreAdRequest {
+            adlog("core ad request")
+            handler(.cancel)
+            return
+        }
+        orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: handler)
     }
 }
 
@@ -367,6 +456,13 @@ private var adForegroundObserver: NSObjectProtocol?
 
 private func activateAvailableAdHooks() {
     let targets: [(String, String, Bool, () -> Void)] = [
+        (RealTimeAdControllerServiceKill.targetName, "load", false, { RealTimeAdControllerServiceGroup().activate() }),
+        (AdsBaseServiceKill.targetName, "load", false, { AdsBaseServiceGroup().activate() }),
+        (AdsElementServiceKill.targetName, "load", false, { AdsElementServiceGroup().activate() }),
+        (AdOnAppOpenServiceKill.targetName, "load", false, { AdOnAppOpenServiceGroup().activate() }),
+        (EmbeddedCTACardsServiceKill.targetName, "load", false, { EmbeddedCTACardsServiceGroup().activate() }),
+        (NativeAdsElementServiceKill.targetName, "load", false, { NativeAdsElementServiceGroup().activate() }),
+        (CoreURLSessionAdsKill.targetName, "URLSession:dataTask:didReceiveResponse:completionHandler:", false, { CoreURLSessionAdsGroup().activate() }),
         (AdsServiceImplKill.targetName, "load", false, { AdsServiceImplGroup().activate() }),
         (InStreamAdsServiceKill.targetName, "load", false, { InStreamAdsServiceGroup().activate() }),
         (EmbeddedNPVServiceImplKill.targetName, "load", false, { EmbeddedNPVServiceGroup().activate() }),
@@ -395,7 +491,7 @@ private func activateAvailableAdHooks() {
               let cls = findTweakClass(className), cls is NSObject.Type,
               !requiresView || cls is UIView.Type,
               let method = class_getInstanceMethod(cls, NSSelectorFromString(selectorName)),
-              method_getNumberOfArguments(method) == 2 else { continue }
+              Int(method_getNumberOfArguments(method)) == selectorName.filter({ $0 == ":" }).count + 2 else { continue }
         let returnType = method_copyReturnType(method)
         defer { free(returnType) }
         guard String(cString: returnType) == "v" else { continue }
